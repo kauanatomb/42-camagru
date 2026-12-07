@@ -1,8 +1,42 @@
-Project scope:
+# Camagru
 
-PHP 8
-PDO - PHP Data Objects
-SQLite
-Docker
-Nginx
-Vanilla JavaScript
+Small web app to take photos with your webcam, add overlay images, and share them in a public gallery (likes and comments).
+
+## Status
+
+Base setup in progress. Docker environment is working. No application feature is implemented yet.
+
+## Stack
+
+PHP 8.3 (PDO, GD) · SQLite · Nginx · Docker Compose · Vanilla JS/CSS · Mailhog (local emails)
+
+## Run
+
+```powershell
+Copy-Item .env.example .env
+docker compose up --build -d
+```
+
+| Service          | URL                   |
+| ---------------- | --------------------- |
+| App              | http://localhost:8080 |
+| Mailhog (emails) | http://localhost:8025 |
+
+Stop: `docker compose down`
+
+## Structure
+
+```
+app/        Controllers, Models, Views, Core
+public/     Web root (index.php, css, js, uploads)
+database/   SQLite file and schema
+docker/     Nginx and PHP configuration
+```
+
+## Roadmap - at the moment
+
+1. Base setup
+2. Auth: sign up, email confirmation, login, password reset, profile
+3. Editing page: webcam, overlays, server-side merge, upload
+4. Gallery: pagination, likes, comments, email notifications
+5. Security and responsive pass
