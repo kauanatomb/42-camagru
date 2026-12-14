@@ -4,7 +4,7 @@ Small web app to take photos with your webcam, add overlay images, and share the
 
 ## Status
 
-Base setup in progress. Docker environment is working. No application feature is implemented yet.
+Base setup done: Docker, router, database, session, CSRF helper, layout and home page. Authentication is next. No user feature is implemented yet.
 
 ## Stack
 
@@ -22,6 +22,8 @@ docker compose up --build -d
 | App              | http://localhost:8080 |
 | Mailhog (emails) | http://localhost:8025 |
 
+The database file is created automatically on container start. Emails sent by the app are caught by Mailhog and never delivered.
+
 Stop: `docker compose down`
 
 ## Structure
@@ -30,12 +32,12 @@ Stop: `docker compose down`
 app/        Controllers, Models, Views, Core
 public/     Web root (index.php, css, js, uploads)
 database/   SQLite file and schema
-docker/     Nginx and PHP configuration
+docker/     Nginx and PHP configuration (php.ini, msmtp, entrypoint)
 ```
 
 ## Roadmap - at the moment
 
-1. Base setup
+1. Base setup ✅
 2. Auth: sign up, email confirmation, login, password reset, profile
 3. Editing page: webcam, overlays, server-side merge, upload
 4. Gallery: pagination, likes, comments, email notifications

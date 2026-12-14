@@ -10,3 +10,10 @@ RUN apt-get update && apt-get install -y \
 WORKDIR /var/www/html
 
 RUN chown -R www-data:www-data /var/www/html
+
+COPY msmtprc /etc/msmtprc
+COPY php.ini /usr/local/etc/php/conf.d/custom.ini
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+
+ENTRYPOINT ["entrypoint.sh"]
