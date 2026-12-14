@@ -3,7 +3,7 @@ class AuthController
 {
     public function showLogin(): void 
     {
-        require __DIR__ . '/../Views/login.php';
+        View::render('login', ['title' => 'Login']);
     }
 
     public function login(): void 
