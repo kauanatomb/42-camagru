@@ -15,6 +15,7 @@
         <nav aria-label="Main navigation">
             <a href="/">Gallery</a>
             <a href="/login" class="nav-login">Log in</a>
+            <a href="/signup">Sign up</a>
         </nav>
     </header>
 
