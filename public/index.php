@@ -24,4 +24,5 @@ $router->add('GET', '/confirm', [$authController, 'confirm']);
 
 $router->add('POST', '/login', [new AuthController(), 'login']);
 $router->add('GET', '/login', [new AuthController(), 'showLogin']);
+$router->add('POST', '/logout', [$authController, 'logout']);
 $router->dispatch($_SERVER['REQUEST_METHOD'], $_SERVER['REQUEST_URI']);

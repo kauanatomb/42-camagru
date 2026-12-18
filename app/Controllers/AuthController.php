@@ -1,18 +1,72 @@
 <?php
 class AuthController
 {
+    private function renderLogin(string $error = '', string $username = ''): void 
+    {
+        View::render('login', [
+            'title' => 'Login',
+            'error' => $error,
+            'username' => $username,
+        ]);
+    }
+
     public function showLogin(): void 
     {
-        View::render('login', ['title' => 'Login']);
+        $this->renderLogin();
     }
 
     public function login(): void 
     {
-        if (!Csrf::verify($_POST['csrf_token'] ?? null)) {
+        $csrfToken = $_POST['csrf_token'] ?? null;
+
+        if (!is_string($csrfToken) || !Csrf::verify($csrfToken)) {
             http_response_code(403);
             echo 'Invalid request';
             return;
         }
+
+        $username = $_POST['username'] ?? null;
+        $password = $_POST['password'] ?? null;
+
+        if (!is_string($username) || !is_string($password)) {
+            http_response_code(422);
+            $this->renderLogin('Enter your username and password.');
+            return;
+        }
+
+        $username = trim($username);
+        $user = User::findByUsername($username);
+
+        if ($user === null
+            || !password_verify($password, $user['password_hash'])
+            || (int) $user['is_verified'] !== 1
+        ) {
+            http_response_code(401);
+            $this->renderLogin('Login failed. Check your details and confirm your account.',
+                $username);
+            return;
+        }
+
+        Session::regenerate();
+        $_SESSION['user_id'] = (int) $user['id'];
+
+        header('Location: /');
+        exit;
+    }
+
+    public function logout(): void 
+    {
+        $csrfToken = $_POST['csrf_token'] ?? null;
+
+        if (!is_string($csrfToken) || !Csrf::verify($csrfToken)) {
+            http_response_code(403);
+            echo 'Invalid request';
+            return;
+        }
+
+        Session::destroy();
+        header('Location: /');
+        exit;
     }
 
     public function showSignup(): void 

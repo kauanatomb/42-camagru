@@ -23,10 +23,15 @@
         <span class="card-tag">GOOD TO SEE YOU</span>
         <h2 id="login-title">Welcome back<span>.</span></h2>
         <p class="card-description">Log in to bring your next idea to life.</p>
+        <?php if (($error ?? '') !== ''): ?>
+            <p class="form-error" role="alert"><?= View::e($error) ?></p>
+        <?php endif; ?>
         <form method="POST" action="/login" class="login-form">
             <?= Csrf::field() ?>
             <label for="username">Username</label>
-            <input id="username" name="username" autocomplete="username" placeholder="Your username" required>
+            <input id="username" name="username"
+                    value="<?= View::e($username ?? '') ?>"
+                    autocomplete="username" placeholder="Your username" required>
             <label for="password">Password</label>
             <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Your password" required>
             <button type="submit">Let's create <span aria-hidden="true">&rarr;</span></button>

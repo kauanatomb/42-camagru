@@ -29,4 +29,14 @@ class Session
     {
         session_regenerate_id(true);
     }
+
+    public static function destroy(): void 
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            return;
+        }
+
+        $_SESSION = [];
+        session_destroy();
+    }
 }

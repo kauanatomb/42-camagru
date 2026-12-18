@@ -14,8 +14,15 @@
         </a>
         <nav aria-label="Main navigation">
             <a href="/">Gallery</a>
-            <a href="/login" class="nav-login">Log in</a>
-            <a href="/signup">Sign up</a>
+            <?php if (isset($_SESSION['user_id'])): ?>
+                <form method="POST" action="/logout" class="nav-logout">
+                    <?= Csrf::field() ?>
+                    <button type="submit" class="nav-login">Log out</button>
+                </form>
+            <?php else: ?>
+                <a href="/login" class="nav-login">Log in</a>
+                <a href="/signup">Sign up</a>
+            <?php endif; ?>
         </nav>
     </header>
 
