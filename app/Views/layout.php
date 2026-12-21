@@ -15,6 +15,7 @@
         <nav aria-label="Main navigation">
             <a href="/">Gallery</a>
             <?php if (isset($_SESSION['user_id'])): ?>
+                <a href="/profile">Profile</a>
                 <form method="POST" action="/logout" class="nav-logout">
                     <?= Csrf::field() ?>
                     <button type="submit" class="nav-login">Log out</button>
