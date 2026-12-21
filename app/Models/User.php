@@ -99,6 +99,36 @@ class User
         ]);
     }
 
+    public static function setResetToken(int $id, string $token, string $expires): void 
+    {
+        $stmt = Database::get()->prepare(
+            'UPDATE users SET reset_token = :token, reset_expires = :expires WHERE id = :id'
+        );
+        $stmt->execute([
+            'token' => hash('sha256', $token),
+            'expires' => $expires,
+            'id' => $id,
+        ]);
+    }
+
+    public static function findByResetToken(string $token): ?array 
+    {
+        return self::findOne(
+            'SELECT * FROM users WHERE reset_token = :value AND reset_expires > CURRENT_TIMESTAMP',
+            hash('sha256', $token)
+        );
+    }
+
+    public static function resetPassword(int $id, string $passwordHash): void 
+    {
+        $stmt = Database::get()->prepare(
+            'UPDATE users
+             SET password_hash = :password_hash, reset_token = NULL, reset_expires = NULL
+             WHERE id = :id'
+        );
+        $stmt->execute(['password_hash' => $passwordHash, 'id' => $id]);
+    }
+
     private static function findOne(string $sql, string|int $value): ?array 
     {
         $stmt = Database::get()->prepare($sql);

@@ -124,13 +124,7 @@ class AuthController
             return;
          }
 
-         $hasPasswordRequirements =
-            strlen($password) >= 12
-            && preg_match('/[a-z]/', $password) === 1
-            && preg_match('/[A-Z]/', $password) === 1
-            && preg_match('/[0-9]/', $password) === 1;
-
-        if (!$hasPasswordRequirements) {
+        if (!$this->isValidPassword($password)) {
             http_response_code(422);
             $this->renderSignup(
                 'Password must be at least 12 characters and include lowercase, uppercase and a number.',
@@ -212,6 +206,120 @@ class AuthController
             'title' => 'Account confirmed',
             'heading' => 'You’re all set!',
             'message' => 'Your account is confirmed. You can now log in.',
+        ]);
+    }
+
+    private function isValidPassword(string $password): bool
+    {
+        return strlen($password) >= 12
+            && preg_match('/[a-z]/', $password) === 1
+            && preg_match('/[A-Z]/', $password) === 1
+            && preg_match('/[0-9]/', $password) === 1;
+    }
+
+    public function showForgot(): void 
+    {
+        View::render('forgot', ['title' => 'Forgot password', 'error' => '']);
+    }
+
+    public function forgot(): void 
+    {
+        $csrfToken = $_POST['csrf_token'] ?? null;
+        if (!is_string($csrfToken) || !Csrf::verify($csrfToken)) {
+            http_response_code(403);
+            echo 'Invalid request';
+            return;
+        }
+
+        $email = $_POST['email'] ?? null;
+        if (!is_string($email) || !filter_var(trim($email), FILTER_VALIDATE_EMAIL)) {
+            http_response_code(422);
+            View::render('forgot', ['title' => 'Forgot password', 'error' => 'Enter a valid email address.']);
+            return;
+        }
+
+        $user = User::findByEmail(trim($email));
+
+        if ($user !== null && (int) $user['is_verified'] === 1) {
+            $token = bin2hex(random_bytes(32));
+            $expires = gmdate('Y-m-d H:i:s', time() + 3600);
+            User::setResetToken((int) $user['id'], $token, $expires);
+
+            $url = APP_URL . '/reset?token=' . urlencode($token);
+            $body = "Reset your Camagru password using this link (valid for 1 hour):\n$url";
+            Mailer::send($user['email'], 'Reset your Camagru password', $body);
+        }
+
+        View::render('confirmation', [
+            'title' => 'Check your email',
+            'heading' => 'Check your inbox',
+            'message' => 'If an account exists for that email, we sent a reset link.',
+        ]);
+    }
+
+    public function showReset(): void 
+    {
+        $token = $_GET['token'] ?? null;
+        if (!is_string($token)
+            || preg_match('/\A[a-f0-9]{64}\z/', $token) !== 1
+            || User::findByResetToken($token) === null
+        ) {
+            $this->renderInvalidReset();
+            return;
+        }
+
+        View::render('reset', ['title' => 'New password', 'error' => '', 'token' => $token]);
+    }
+
+    public function reset(): void 
+    {
+        $csrfToken = $_POST['csrf_token'] ?? null;
+        if (!is_string($csrfToken) || !Csrf::verify($csrfToken)) {
+            http_response_code(403);
+            echo 'Invalid request';
+            return;
+        }
+
+        $token = $_POST['token'] ?? null;
+        $password = $_POST['password'] ?? null;
+
+        if (!is_string($token) || preg_match('/\A[a-f0-9]{64}\z/', $token) !== 1) {
+            $this->renderInvalidReset();
+            return;
+        }
+
+        $user = User::findByResetToken($token);
+        if ($user === null) {
+            $this->renderInvalidReset();
+            return;
+        }
+
+        if (!is_string($password) || !$this->isValidPassword($password)) {
+            http_response_code(422);
+            View::render('reset', [
+                'title' => 'New password',
+                'error' => 'Password must be at least 12 characters and include lowercase, uppercase and a number',
+                'token' => $token,
+            ]);
+            return;
+        }
+
+        User::resetPassword((int) $user['id'], password_hash($password, PASSWORD_DEFAULT));
+
+        View::render('confirmation', [
+            'title' => 'Password updated',
+            'heading' => 'Password updated',
+            'message' => 'You can now log in with your new password.',
+        ]);
+    }
+
+    private function renderInvalidReset(): void 
+    {
+        http_response_code(400);
+        View::render('confirmation', [
+            'title' => 'Invalid link',
+            'heading' => 'This link is invalid or expired',
+            'message' => 'Request a new password reset link.',
         ]);
     }
 }

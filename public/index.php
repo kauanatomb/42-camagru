@@ -25,4 +25,9 @@ $router->add('GET', '/confirm', [$authController, 'confirm']);
 $router->add('POST', '/login', [new AuthController(), 'login']);
 $router->add('GET', '/login', [new AuthController(), 'showLogin']);
 $router->add('POST', '/logout', [$authController, 'logout']);
+
+$router->add('GET', '/forgot', [$authController, 'showForgot']);
+$router->add('POST', '/forgot', [$authController, 'forgot']);
+$router->add('GET', '/reset', [$authController, 'showReset']);
+$router->add('POST', '/reset', [$authController, 'reset']);
 $router->dispatch($_SERVER['REQUEST_METHOD'], $_SERVER['REQUEST_URI']);

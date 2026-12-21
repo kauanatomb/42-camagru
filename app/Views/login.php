@@ -36,6 +36,7 @@
             <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Your password" required>
             <button type="submit">Let's create <span aria-hidden="true">&rarr;</span></button>
         </form>
+        <p class="card-note"><a href="/forgot">Forgot your password?</a></p>
         <p class="card-note">Your next favorite moment starts here.</p>
     </section>
 </div>
