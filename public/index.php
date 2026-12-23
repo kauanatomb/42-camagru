@@ -1,5 +1,6 @@
 <?php
 require __DIR__ . '/../app/Core/Router.php';
+require __DIR__ . '/../app/Core/Validator.php';
 require __DIR__ .'/../app/Controllers/AuthController.php';
 require __DIR__ .'/../app/Core/Session.php';
 require __DIR__ .'/../app/Core/Csrf.php';

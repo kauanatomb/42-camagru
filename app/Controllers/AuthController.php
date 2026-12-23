@@ -110,13 +110,13 @@ class AuthController
         $email = trim($email);
         $username = trim($username);
 
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        if (!Validator::isValidEmail($email)) {
             http_response_code(422);
             $this->renderSignup('Enter a valid email address.', $email, $username);
             return;
         }
 
-         if (preg_match('/\A[A-Za-z0-9_]{3,30}\z/', $username) !== 1) {
+        if (!Validator::isValidUsername($username)) {
             http_response_code(422);
             $this->renderSignup(
                 'Username must be 3-30 characters: letters, numbers or underscores.', $email, $username
@@ -124,7 +124,7 @@ class AuthController
             return;
          }
 
-        if (!$this->isValidPassword($password)) {
+        if (!Validator::isValidPassword($password)) {
             http_response_code(422);
             $this->renderSignup(
                 'Password must be at least 12 characters and include lowercase, uppercase and a number.',
@@ -209,14 +209,6 @@ class AuthController
         ]);
     }
 
-    private function isValidPassword(string $password): bool
-    {
-        return strlen($password) >= 12
-            && preg_match('/[a-z]/', $password) === 1
-            && preg_match('/[A-Z]/', $password) === 1
-            && preg_match('/[0-9]/', $password) === 1;
-    }
-
     public function showForgot(): void 
     {
         View::render('forgot', ['title' => 'Forgot password', 'error' => '']);
@@ -232,7 +224,7 @@ class AuthController
         }
 
         $email = $_POST['email'] ?? null;
-        if (!is_string($email) || !filter_var(trim($email), FILTER_VALIDATE_EMAIL)) {
+        if (!is_string($email) || !Validator::isValidEmail(trim($email))) {
             http_response_code(422);
             View::render('forgot', ['title' => 'Forgot password', 'error' => 'Enter a valid email address.']);
             return;
@@ -294,7 +286,7 @@ class AuthController
             return;
         }
 
-        if (!is_string($password) || !$this->isValidPassword($password)) {
+        if (!is_string($password) || !Validator::isValidPassword($password)) {
             http_response_code(422);
             View::render('reset', [
                 'title' => 'New password',

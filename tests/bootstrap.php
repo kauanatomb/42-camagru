@@ -20,6 +20,7 @@ register_shutdown_function(static function () use ($databasePath): void {
 });
 
 require __DIR__ . '/../app/Core/Database.php';
+require __DIR__ . '/../app/Core/Validator.php';
 require __DIR__ . '/../app/Models/User.php';
 
 $schemaPath = __DIR__ . '/../database/schema.sql';

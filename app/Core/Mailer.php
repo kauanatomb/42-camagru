@@ -3,7 +3,7 @@ class Mailer
 {
     public static function send(string $to, string $subject, string $body): bool 
     {
-        if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
+        if (!Validator::isValidEmail($to)) {
             return false;
         }
 

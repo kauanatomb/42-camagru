@@ -35,11 +35,11 @@ class ProfileController
         $email = trim($email);
         $username = trim($username);
 
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        if (!Validator::isValidEmail($email)) {
             $this->fail($user, 'Enter a valid email address.');
             return;
         }
-        if (preg_match('/\A[A-Za-z0-9_]{3,30}\z/', $username) !== 1) {
+        if (!Validator::isValidUsername($username)) {
             $this->fail($user, 'Username must be 3-30 characters: letters, numbers or underscore.');
             return;
         }
@@ -49,7 +49,7 @@ class ProfileController
                 $this->fail($user, 'Current password is incorrect.');
                 return;
             }
-            if (!$this->isValidPassword($newPassword)) {
+            if (!Validator::isValidPassword($newPassword)) {
                 $this->fail($user, 'Password must be at least 12 characters and includes lowercase, uppercase and a number.');
                 return;
             }
@@ -93,11 +93,4 @@ class ProfileController
         ]);
     }
 
-    private function isValidPassword(string $password): bool
-    {
-        return strlen($password) >= 12
-            && preg_match('/[a-z]/', $password) === 1
-            && preg_match('/[A-Z]/', $password) === 1
-            && preg_match('/[0-9]/', $password) === 1;
-    }
 }
