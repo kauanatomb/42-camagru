@@ -26,11 +26,22 @@ The database file is created automatically on container start. Emails sent by th
 
 Stop: `docker compose down`
 
+## Tests
+
+Run the dependency free PHP tests inside the PHP container:
+
+```powershell
+docker compose exec php php tests/run.php
+```
+
+Tests use a temporary SQLite database and do not modify the application database.
+
 ## Structure
 
 ```
 app/        Controllers, Models, Views, Core
 public/     Web root (index.php, css, js, uploads)
+tests/      Dependency free PHP tests
 database/   SQLite file and schema
 docker/     Nginx and PHP configuration (php.ini, msmtp, entrypoint)
 ```

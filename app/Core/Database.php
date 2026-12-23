@@ -6,7 +6,7 @@ class Database
     public static function get(): PDO
     {
         if (self::$pdo === null) {
-            $path = __DIR__ . '/../../database/camagru.sqlite';
+            $path = getenv('DB_PATH') ?: __DIR__ . '/../../database/camagru.sqlite';
             self::$pdo = new PDO('sqlite:' . $path, null, null, [
                 PDO::ATTR_ERRMODE               => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_DEFAULT_FETCH_MODE    => PDO::FETCH_ASSOC,
