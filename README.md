@@ -36,6 +36,12 @@ docker compose exec php php tests/run.php
 
 Tests use a temporary SQLite database and do not modify the application database.
 
+With the app running, run the HTTP smoke tests separately:
+
+```powershell
+docker compose exec php php tests/smoke_test.php
+```
+
 ## Structure
 
 ```

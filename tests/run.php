@@ -10,6 +10,10 @@ if ($testFiles === false) {
 
 sort($testFiles);
 foreach ($testFiles as $testFile) {
+    if (basename($testFile) === 'smoke_test.php') {
+        continue;
+    }
+
     require $testFile;
 }
 
