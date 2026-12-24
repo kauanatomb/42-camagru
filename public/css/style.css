@@ -489,3 +489,10 @@ a:focus-visible, button:focus-visible {
 @media (max-width: 700px) {
     .editing-page { grid-template-columns: 1fr; }
 }
+
+.camera-preview video,
+#captured-photo {
+    width: 100%;
+    height: auto;
+    border-radius: 12px;
+}

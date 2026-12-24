@@ -4,9 +4,9 @@
         <h1 id="editor-title">Create a photo</h1>
         <p class="card-description">Choose an overlay for your next moment.</p>
 
-        <div class="camera-preview">
-            Your camera preview will appear here.
-        </div>
+        <video id="camera" autoplay muted playsinline></video>
+        <p id="camera-status" role="status">Starting your camera…</p>
+        <canvas id="captured-photo" aria-label="Captured photo" hidden></canvas>
 
         <fieldset id="overlay-options">
             <legend>Choose an overlay</legend>
