@@ -10,12 +10,14 @@ require __DIR__ . '/../app/Core/Database.php';
 require __DIR__ . '/../app/Models/User.php';
 require __DIR__ . '/../app/Core/Mailer.php';
 require __DIR__ . '/../app/Controllers/ProfileController.php';
+require __DIR__ . '/../app/Controllers/EditingController.php';
 
 Session::start();
 
 $router = new Router();
 $authController = new AuthController();
 $profileController = new ProfileController();
+$editingController = new EditingController();
 
 $router->add('GET', '/', function () {
     View::render('home', ['title' => 'Gallery']);
@@ -36,4 +38,6 @@ $router->add('POST', '/reset', [$authController, 'reset']);
 
 $router->add('GET', '/profile', [$profileController, 'show']);
 $router->add('POST', '/profile', [$profileController, 'update']);
+
+$router->add('GET', '/edit', [$editingController, 'show']);
 $router->dispatch($_SERVER['REQUEST_METHOD'], $_SERVER['REQUEST_URI']);

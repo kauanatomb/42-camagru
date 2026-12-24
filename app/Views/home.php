@@ -34,7 +34,11 @@
         <span class="empty-icon" aria-hidden="true"><span class="logo-icon"></span></span>
         <h3>No moments yet</h3>
         <p>The gallery is waiting for its first splash of color.</p>
-        <a href="/login" class="home-button">Log in to create <span aria-hidden="true">&rarr;</span></a>
-        <p class="gallery-status">We're building Camagru. Photo sharing and accounts are coming soon.</p>
+        <?php if (isset($_SESSION['user_id'])): ?>
+            <a href="/edit" class="home-button">Create <span aria-hidden="true">&rarr;</span></a>
+        <?php else: ?>
+            <a href="/login" class="home-button">Log in to create <span aria-hidden="true">&rarr;</span></a>
+        <?php endif; ?>
+        <p class="gallery-status">The public gallery is still in progress.</p>
     </div>
 </section>
