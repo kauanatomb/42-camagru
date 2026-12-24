@@ -399,3 +399,93 @@ a:focus-visible, button:focus-visible {
     margin-bottom: 24px;
     color: var(--muted);
 }
+
+.editing-page {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: 28px;
+    align-items: start;
+}
+
+.editing-main,
+.editing-sidebar {
+    min-width: 0;
+    padding: 28px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+}
+
+.editing-main h1,
+.editing-sidebar h2 {
+    margin: 0 0 12px;
+}
+
+.camera-preview {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 260px;
+    padding: 20px;
+    background: var(--bg);
+    border: 2px dashed var(--border);
+    border-radius: 16px;
+    color: var(--muted);
+    text-align: center;
+}
+
+#overlay-options {
+    min-width: 0;
+    margin: 24px 0;
+    padding: 0;
+    border: 0;
+}
+
+#overlay-options legend {
+    margin-bottom: 12px;
+    font-weight: 600;
+}
+
+.overlay-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+
+.overlay-choice { cursor: pointer; }
+
+.overlay-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 12px;
+    border: 2px solid var(--border);
+    border-radius: 12px;
+}
+
+.overlay-card img {
+    width: 80px;
+    height: 80px;
+    object-fit: contain;
+}
+
+.overlay-choice input:checked + .overlay-card {
+    border-color: var(--accent);
+    background: #f0eaff;
+}
+
+.editing-main .home-button {
+    border: 0;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.editing-main .home-button:disabled {
+    background: var(--muted);
+    cursor: not-allowed;
+}
+
+@media (max-width: 700px) {
+    .editing-page { grid-template-columns: 1fr; }
+}
