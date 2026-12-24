@@ -1,11 +1,19 @@
 <?php
 
 require __DIR__ . '/helpers.php';
+require __DIR__ . '/smoke_server.php';
 
-$baseUrl = rtrim(getenv('SMOKE_TEST_BASE_URL') ?: 'http://nginx', '/');
-
-function smokeRequest(string $method, string $url, array $formData = []): array
+function smokeRequest(string $method, string $url, array $formData = [], array &$cookies = []): array
 {
+    $requestHeaders = [];
+    if ($cookies !== []) {
+        $pairs = [];
+        foreach ($cookies as $name => $value) {
+            $pairs[] = $name . '=' . $value;
+        }
+        $requestHeaders[] = 'Cookie: ' . implode('; ', $pairs);
+    }
+
     $options = [
         'method' => $method,
         'ignore_errors' => true,
@@ -15,9 +23,10 @@ function smokeRequest(string $method, string $url, array $formData = []): array
     ];
 
     if ($method === 'POST') {
-        $options['header'] = 'Content-Type: application/x-www-form-urlencoded';
+        $requestHeaders[] = 'Content-Type: application/x-www-form-urlencoded';
         $options['content'] = http_build_query($formData);
     }
+    $options['header'] = $requestHeaders;
 
     $context = stream_context_create(['http' => $options]);
     $body = file_get_contents($url, false, $context);
@@ -28,6 +37,11 @@ function smokeRequest(string $method, string $url, array $formData = []): array
     }
 
     $headers = $http_response_header ?? [];
+    foreach ($headers as $header) {
+        if (preg_match('/^Set-Cookie:\s*([^=;\s]+)=([^;]*)/i', $header, $matches) === 1) {
+            $cookies[$matches[1]] = $matches[2];
+        }
+    }
     $status = 0;
     foreach ($headers as $header) {
         if (preg_match('/^HTTP\/\S+\s+(\d{3})\b/', $header, $matches) === 1) {
@@ -78,6 +92,47 @@ test('POST /login without a CSRF token returns 403', static function () use ($ba
 test('GET an unknown route returns 404', static function () use ($baseUrl): void {
     $response = smokeRequest('GET', $baseUrl . '/unknown-page');
     assertSame(404, $response['status']);
+});
+
+test('GET edit page without being logged', static function () use ($baseUrl): void {
+    $response = smokeRequest('GET', $baseUrl . '/edit');
+    $location = smokeHeaderValue($response['headers'], 'Location');
+
+    assertSame(302, $response['status']);
+    assertSame('/login', parse_url($location ?? '', PHP_URL_PATH));
+});
+
+test('GET /edit renders the editor after login', static function () use ($baseUrl): void {
+    $password = 'SmokeTestPassword1';
+    $id = User::create(
+        'smoke@example.com',
+        'smoke_user',
+        password_hash($password, PASSWORD_DEFAULT),
+        'smoke-verification-token'
+    );
+    User::markVerified($id);
+
+    $cookies = [];
+    $loginPage = smokeRequest('GET', $baseUrl . '/login', [], $cookies);
+    assertSame(200, $loginPage['status']);
+    assertTrue($cookies !== [], 'Login page must set a session cookie.');
+    assertSame(
+        1,
+        preg_match('/name="csrf_token"\s+value="([^"]+)"/', $loginPage['body'], $matches),
+        'Login form must contain a CSRF token.'
+    );
+
+    $login = smokeRequest('POST', $baseUrl . '/login', [
+        'username' => 'smoke_user',
+        'password' => $password,
+        'csrf_token' => html_entity_decode($matches[1], ENT_QUOTES, 'UTF-8'),
+    ], $cookies);
+    assertSame(302, $login['status']);
+    assertSame('/', smokeHeaderValue($login['headers'], 'Location'));
+
+    $editor = smokeRequest('GET', $baseUrl . '/edit', [], $cookies);
+    assertSame(200, $editor['status']);
+    assertTrue(str_contains($editor['body'], 'Create a photo'));
 });
 
 $passed = $GLOBALS['test_results']['passed'];
