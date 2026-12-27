@@ -40,4 +40,5 @@ $router->add('GET', '/profile', [$profileController, 'show']);
 $router->add('POST', '/profile', [$profileController, 'update']);
 
 $router->add('GET', '/edit', [$editingController, 'show']);
+$router->add('POST', '/edit', [$editingController, 'create']);
 $router->dispatch($_SERVER['REQUEST_METHOD'], $_SERVER['REQUEST_URI']);

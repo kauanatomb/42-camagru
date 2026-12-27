@@ -3,16 +3,18 @@ const captureButton = document.getElementById('capture-button');
 const camera = document.getElementById('camera');
 const cameraStatus = document.getElementById('camera-status');
 const capturedPhoto = document.getElementById('captured-photo');
+const csrfField = document.querySelector('.editing-main input[name="csrf_token"]');
 
 let cameraReady = false;
 let cameraStream = null;
+let saving = false;
+
+function getSelectedOverlay() {
+    return overlayOptions.querySelector('input[name="overlay"]:checked');
+}
 
 function updateCaptureButton() {
-    const selectedOverlay = overlayOptions.querySelector(
-        'input[name="overlay"]:checked'
-    );
-
-    captureButton.disabled = !cameraReady || selectedOverlay === null;
+    captureButton.disabled = saving || !cameraReady || getSelectedOverlay() === null;
 }
 
 overlayOptions.addEventListener('change', updateCaptureButton);
@@ -56,10 +58,14 @@ async function startCamera() {
     }
 }
 
-captureButton.addEventListener('click', function () {
-    updateCaptureButton();
+captureButton.addEventListener('click', async function () {
+    const overlay = getSelectedOverlay();
 
-    if (captureButton.disabled) {
+    if (saving) {
+        return;
+    }
+
+    if (!cameraReady || overlay === null) {
         cameraStatus.textContent = 'Wait for the camera and select an overlay.';
         return;
     }
@@ -71,10 +77,9 @@ captureButton.addEventListener('click', function () {
         return;
     }
 
-    capturedPhoto.width = Math.min(camera.videoWidth, 640);
-    capturedPhoto.height = Math.round(
-        capturedPhoto.width * camera.videoHeight / camera.videoWidth
-    );
+    const scale = Math.min(1, 640 / camera.videoWidth, 640 / camera.videoHeight);
+    capturedPhoto.width = Math.max(1, Math.round(camera.videoWidth * scale));
+    capturedPhoto.height = Math.max(1, Math.round(camera.videoHeight * scale));
 
     context.drawImage(
         camera,
@@ -85,7 +90,44 @@ captureButton.addEventListener('click', function () {
     );
 
     capturedPhoto.hidden = false;
-    cameraStatus.textContent = 'Photo captured below. It has not been saved yet.';
+    saving = true;
+    updateCaptureButton();
+    cameraStatus.textContent = 'Saving your photo...';
+
+    try {
+        if (csrfField === null || csrfField.value === '') {
+            throw new Error('Missing request token. Reload the page and try again.');
+        }
+
+        const photo = await new Promise(function (resolve) {
+            capturedPhoto.toBlob(resolve, 'image/jpeg', 0.9);
+        });
+        if (photo === null) {
+            throw new Error('Could not encode the captured photo.');
+        }
+
+        const data = new FormData();
+        data.append('photo', photo, 'capture.jpg');
+        data.append('overlay', overlay.value);
+        data.append('csrf_token', csrfField.value);
+
+        const response = await fetch('/edit', { method: 'POST', body: data });
+        if (!(response.headers.get('Content-Type') || '').includes('application/json')) {
+            throw new Error('Could not save the photo. Unexpected server response (' + response.status + ').');
+        }
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.error || 'Could not save the photo.');
+        }
+
+        cameraStatus.textContent = 'Photo saved.';
+    } catch (error) {
+        cameraStatus.textContent = error.message;
+    } finally {
+        saving = false;
+        updateCaptureButton();
+    }
 });
 
 window.addEventListener('pagehide', function () {

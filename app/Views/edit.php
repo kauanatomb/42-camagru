@@ -33,7 +33,7 @@
         <button type="button" id="capture-button" class="home-button" disabled>
             Capture photo
         </button>
-        <p class="card-note">Camera capture will be added next.</p>
+        <?= Csrf::field() ?>
     </section>
 
     <aside class="editing-sidebar" aria-labelledby="your-photos-title">
