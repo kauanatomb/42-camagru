@@ -1,17 +1,18 @@
 <?php
 class EditingController 
 {
+    private const OVERLAY_DIRECTORY = __DIR__ . '/../../public/images/overlays';
+
     public function show(): void 
     {
-        $userId = $_SESSION['user_id'] ?? null;
-        $user = is_int($userId) ? User::findById($userId) : null;
+        $user = $this->currentUser();
 
         if ($user === null) {
             header('Location: /login');
             return;
         }
 
-        View::render('edit', ['title' => 'Create']);
+        View::render('edit', ['title' => 'Create', 'overlays' => $this->overlayCatalog()]);
     }
 
     public function create(): void 
@@ -28,7 +29,7 @@ class EditingController
             return;
         }
 
-        $overlays = ['star' => 'star.png', 'butterfly' => 'butterfly.png'];
+        $overlays = $this->overlayCatalog();
         $overlayId = $_POST['overlay'] ?? null;
 
         if (!is_string($overlayId) || !isset($overlays[$overlayId])) {
@@ -60,7 +61,7 @@ class EditingController
         }
 
         $public = __DIR__ . '/../../public';
-        $overlay = imagecreatefrompng($public . '/images/overlays/' . $overlays[$overlayId]);
+        $overlay = imagecreatefrompng(self::OVERLAY_DIRECTORY . '/' . $overlays[$overlayId]);
         if ($overlay === false) {
             $this->json(500, ['error' => 'The selected overlay could not be loaded.']);
             return;
@@ -105,6 +106,24 @@ class EditingController
         }
 
         $this->json(201, ['url' => '/uploads/' . $filename]);
+    }
+
+    private function overlayCatalog(): array
+    {
+        $files = glob(self::OVERLAY_DIRECTORY . '/*.png');
+        if ($files === false) {
+            error_log('Could not read the bundled overlay catalog.');
+            return [];
+        }
+
+        $overlays = [];
+        foreach ($files as $file) {
+            if (is_file($file) && !is_link($file)) {
+                $overlays[pathinfo($file, PATHINFO_FILENAME)] = basename($file);
+            }
+        }
+
+        return $overlays;
     }
 
     private function currentUser(): ?array 

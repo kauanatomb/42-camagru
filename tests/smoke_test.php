@@ -133,6 +133,34 @@ test('GET /edit renders the editor after login', static function () use ($baseUr
     $editor = smokeRequest('GET', $baseUrl . '/edit', [], $cookies);
     assertSame(200, $editor['status']);
     assertTrue(str_contains($editor['body'], 'Create a photo'));
+
+    $overlays = new DirectoryIterator(__DIR__ . '/../public/images/overlays');
+    $overlayCount = 0;
+    $overlayId = null;
+    foreach ($overlays as $overlay) {
+        if (!$overlay->isFile() || $overlay->isLink() || $overlay->getExtension() !== 'png') {
+            continue;
+        }
+
+        $overlayCount++;
+        $overlayId = $overlay->getBasename('.png');
+        $src = '/images/overlays/' . rawurlencode($overlay->getFilename());
+        assertTrue(str_contains($editor['body'], 'src="' . $src . '"'), "Missing thumbnail: $src");
+    }
+    assertSame($overlayCount, substr_count($editor['body'], 'type="radio" name="overlay"'));
+    if ($overlayId === null) {
+        assertTrue(str_contains($editor['body'], 'No overlays are available'));
+        return;
+    }
+
+    assertSame(1, preg_match('/name="csrf_token"\s+value="([^"]+)"/', $editor['body'], $matches));
+    $save = smokeRequest('POST', $baseUrl . '/edit', [
+        'csrf_token' => $matches[1],
+        'overlay' => $overlayId,
+    ], $cookies);
+    assertSame(422, $save['status']);
+    $error = json_decode($save['body'], true, 512, JSON_THROW_ON_ERROR);
+    assertSame('Send a photo no larger than 2MB.', $error['error'], 'A bundled overlay should pass overlay validation.');
 });
 
 $passed = $GLOBALS['test_results']['passed'];

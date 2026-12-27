@@ -11,23 +11,21 @@
         <fieldset id="overlay-options">
             <legend>Choose an overlay</legend>
 
-            <div class="overlay-list">
-                <label class="overlay-choice">
-                    <input type="radio" name="overlay" value="star">
-                    <span class="overlay-card">
-                        <img src="/images/overlays/star.png" alt="">
-                        Star
-                    </span>
-                </label>
-
-                <label class="overlay-choice">
-                    <input type="radio" name="overlay" value="butterfly">
-                    <span class="overlay-card">
-                        <img src="/images/overlays/butterfly.png" alt="">
-                        Butterfly
-                    </span>
-                </label>
-            </div>
+            <?php if ($overlays === []): ?>
+                <p>No overlays are available right now.</p>
+            <?php else: ?>
+                <div class="overlay-list">
+                    <?php foreach ($overlays as $id => $filename): ?>
+                        <label class="overlay-choice">
+                            <input type="radio" name="overlay" value="<?= View::e((string) $id) ?>">
+                            <span class="overlay-card">
+                                <img src="/images/overlays/<?= rawurlencode($filename) ?>" alt="">
+                                <?= View::e(ucwords(str_replace(['-', '_'], ' ', (string) $id))) ?>
+                            </span>
+                        </label>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
         </fieldset>
 
         <button type="button" id="capture-button" class="home-button" disabled>
