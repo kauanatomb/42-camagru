@@ -490,9 +490,26 @@ a:focus-visible, button:focus-visible {
     .editing-page { grid-template-columns: 1fr; }
 }
 
+#photo-preview,
 .camera-preview video,
 #captured-photo {
     width: 100%;
     height: auto;
+}
+
+#photo-preview {
+    position: relative;
+    overflow: hidden;
     border-radius: 12px;
 }
+
+#captured-photo { display: block; }
+
+#overlay-preview {
+    position: absolute;
+    touch-action: none;
+    cursor: grab;
+}
+
+#overlay-preview:active { cursor: grabbing; }
+#overlay-preview:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }

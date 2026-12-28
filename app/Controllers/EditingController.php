@@ -2,6 +2,7 @@
 class EditingController 
 {
     private const OVERLAY_DIRECTORY = __DIR__ . '/../../public/images/overlays';
+    private const OVERLAY_FRACTION = 0.45;
 
     public function show(): void 
     {
@@ -12,7 +13,11 @@ class EditingController
             return;
         }
 
-        View::render('edit', ['title' => 'Create', 'overlays' => $this->overlayCatalog()]);
+        View::render('edit', [
+            'title' => 'Create',
+            'overlays' => $this->overlayCatalog(),
+            'overlayFraction' => self::OVERLAY_FRACTION,
+        ]);
     }
 
     public function create(): void 
@@ -29,12 +34,15 @@ class EditingController
             return;
         }
 
-        $overlays = $this->overlayCatalog();
         $overlayId = $_POST['overlay'] ?? null;
-
-        if (!is_string($overlayId) || !isset($overlays[$overlayId])) {
-            $this->json(422, ['error' => 'Choose a valid overlay.']);
-            return;
+        $overlayFile = null;
+        if ($overlayId !== null) {
+            $overlays = $this->overlayCatalog();
+            if (!is_string($overlayId) || !isset($overlays[$overlayId])) {
+                $this->json(422, ['error' => 'Choose a valid overlay.']);
+                return;
+            }
+            $overlayFile = $overlays[$overlayId];
         }
 
         $upload = $_FILES['photo'] ?? [];
@@ -60,31 +68,13 @@ class EditingController
             return;
         }
 
-        $public = __DIR__ . '/../../public';
-        $overlay = imagecreatefrompng(self::OVERLAY_DIRECTORY . '/' . $overlays[$overlayId]);
-        if ($overlay === false) {
-            $this->json(500, ['error' => 'The selected overlay could not be loaded.']);
+        if ($overlayFile !== null && !$this->applyOverlay($photo, $overlayFile)) {
             return;
         }
 
-        [$width, $height] = $size;
-        $scale = min($width / imagesx($overlay), $height / imagesy($overlay));
-        $overlayWidth = max(1, (int) round(imagesx($overlay) * $scale));
-        $overlayHeight = max(1, (int) round(imagesy($overlay) * $scale));
-
-        imagealphablending($photo, true);
-        if (!imagecopyresampled(
-            $photo, $overlay,
-            intdiv($width - $overlayWidth, 2), intdiv($height - $overlayHeight, 2),
-            0, 0, $overlayWidth, $overlayHeight, imagesx($overlay), imagesy($overlay)
-        )) {
-            $this->json(500, ['error' => 'The photo could not be composed.']);
-            return;
-        }
-            
         $filename = bin2hex(random_bytes(16)) . '.png';
-        $path = $public . '/uploads/' . $filename;
-        
+        $path = __DIR__ . '/../../public/uploads/' . $filename;
+
         if (!imagepng($photo, $path) || !is_file($path) || filesize($path) === 0) {
             if (is_file($path)) {
                 unlink($path);
@@ -106,6 +96,47 @@ class EditingController
         }
 
         $this->json(201, ['url' => '/uploads/' . $filename]);
+    }
+
+    private function applyOverlay(GdImage $photo, string $overlayFile): bool
+    {
+        $overlay = imagecreatefrompng(self::OVERLAY_DIRECTORY . '/' . $overlayFile);
+        if ($overlay === false) {
+            $this->json(500, ['error' => 'The selected overlay could not be loaded.']);
+            return false;
+        }
+
+        $width = imagesx($photo);
+        $height = imagesy($photo);
+        $scale = self::OVERLAY_FRACTION * min($width / imagesx($overlay), $height / imagesy($overlay));
+        $overlayWidth = max(1, (int) round(imagesx($overlay) * $scale));
+        $overlayHeight = max(1, (int) round(imagesy($overlay) * $scale));
+
+        $x = filter_input(INPUT_POST, 'overlay_x', FILTER_VALIDATE_FLOAT);
+        $y = filter_input(INPUT_POST, 'overlay_y', FILTER_VALIDATE_FLOAT);
+        if (!is_float($x) || !is_float($y) || $x < 0 || $x > 1 || $y < 0 || $y > 1) {
+            $this->json(422, ['error' => 'Choose a valid overlay position.']);
+            return false;
+        }
+
+        $left = (int) round($x * $width);
+        $top = (int) round($y * $height);
+        if ($left + $overlayWidth > $width || $top + $overlayHeight > $height) {
+            $this->json(422, ['error' => 'Keep the overlay inside the photo.']);
+            return false;
+        }
+
+        imagealphablending($photo, true);
+        if (!imagecopyresampled(
+            $photo, $overlay,
+            $left, $top,
+            0, 0, $overlayWidth, $overlayHeight, imagesx($overlay), imagesy($overlay)
+        )) {
+            $this->json(500, ['error' => 'The photo could not be composed.']);
+            return false;
+        }
+
+        return true;
     }
 
     private function overlayCatalog(): array

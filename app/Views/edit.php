@@ -4,9 +4,18 @@
         <h1 id="editor-title">Create a photo</h1>
         <p class="card-description">Choose an overlay for your next moment.</p>
 
-        <video id="camera" autoplay muted playsinline></video>
+        <div class="camera-preview">
+            <video id="camera" autoplay muted playsinline></video>
+            <div id="photo-preview" data-overlay-fraction="<?= View::e((string) $overlayFraction) ?>" hidden>
+                <canvas id="captured-photo" aria-label="Captured photo"></canvas>
+                <img id="overlay-preview" alt="Overlay preview" aria-describedby="overlay-help"
+                     tabindex="0" draggable="false" hidden>
+            </div>
+        </div>
         <p id="camera-status" role="status">Starting your camera…</p>
-        <canvas id="captured-photo" aria-label="Captured photo" hidden></canvas>
+        <p id="overlay-help" class="card-description" hidden>
+            Drag the overlay or focus it and use the arrow keys to move it.
+        </p>
 
         <fieldset id="overlay-options">
             <legend>Choose an overlay</legend>
@@ -28,9 +37,15 @@
             <?php endif; ?>
         </fieldset>
 
-        <button type="button" id="capture-button" class="home-button" disabled>
-            Capture photo
-        </button>
+        <div id="capture-actions">
+            <button type="button" id="capture-button" class="home-button" disabled>
+                Capture photo
+            </button>
+        </div>
+        <div id="photo-actions" hidden>
+            <button type="button" id="retake-button" class="home-button">Retake</button>
+            <button type="button" id="save-button" class="home-button" disabled>Save photo</button>
+        </div>
         <?= Csrf::field() ?>
     </section>
 

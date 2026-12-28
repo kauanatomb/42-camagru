@@ -147,11 +147,13 @@ test('GET /edit renders the editor after login', static function () use ($baseUr
         $src = '/images/overlays/' . rawurlencode($overlay->getFilename());
         assertTrue(str_contains($editor['body'], 'src="' . $src . '"'), "Missing thumbnail: $src");
     }
-    assertSame($overlayCount, substr_count($editor['body'], 'type="radio" name="overlay"'));
+    $noOverlayCount = $overlayCount === 0 ? 0 : 1;
+    assertSame($overlayCount + $noOverlayCount, substr_count($editor['body'], 'type="radio" name="overlay"'));
     if ($overlayId === null) {
         assertTrue(str_contains($editor['body'], 'No overlays are available'));
         return;
     }
+    assertTrue(str_contains($editor['body'], 'name="overlay" value="" checked'));
 
     assertSame(1, preg_match('/name="csrf_token"\s+value="([^"]+)"/', $editor['body'], $matches));
     $save = smokeRequest('POST', $baseUrl . '/edit', [
