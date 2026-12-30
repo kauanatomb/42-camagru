@@ -302,36 +302,6 @@ retakeButton.addEventListener('click', function () {
     startCamera();
 });
 
-function addSavedPhoto(id, url) {
-    const item = document.createElement('li');
-    item.className = 'saved-photo';
-    const link = document.createElement('a');
-    link.href = url;
-    const image = document.createElement('img');
-    image.src = url;
-    image.alt = `Saved photo ${id}`;
-    image.loading = 'lazy';
-    link.append(image);
-
-    const form = document.createElement('form');
-    form.action = '/edit/delete';
-    form.method = 'post';
-    const token = csrfField.cloneNode();
-    const imageId = document.createElement('input');
-    imageId.type = 'hidden';
-    imageId.name = 'image_id';
-    imageId.value = String(id);
-    const button = document.createElement('button');
-    button.type = 'submit';
-    button.className = 'home-button';
-    button.textContent = 'Delete';
-    button.setAttribute('aria-label', `Delete photo ${id}`);
-    form.append(token, imageId, button);
-    item.append(link, form);
-    savedPhotos.prepend(item);
-    photosEmpty.hidden = true;
-}
-
 async function photoRequest(url, data) {
     const response = await fetch(url, { method: 'POST', body: data });
     if (!(response.headers.get('Content-Type') || '').includes('application/json')) {
@@ -402,13 +372,11 @@ saveButton.addEventListener('click', async function () {
         data.append('overlay_y', String(placement.y));
         data.append('csrf_token', csrfField.value);
 
-        const result = await photoRequest('/edit', data);
-        addSavedPhoto(result.id, result.url);
-
-        cameraStatus.textContent = 'Photo saved.';
+        await photoRequest('/edit', data);
+        cameraStatus.textContent = 'Photo saved. Reloading...';
+        window.location.reload();
     } catch (error) {
         cameraStatus.textContent = error.message;
-    } finally {
         saving = false;
         updateButtons();
     }

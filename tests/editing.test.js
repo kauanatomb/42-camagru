@@ -70,10 +70,14 @@ function editor({ width = 1600, height = 800, decodeError = false, mediaDevices,
         return elements.get(id);
     };
     const windowHandlers = {};
+    const navigation = { reloads: 0 };
     runInNewContext(source, {
         document: { getElementById: get, createElement },
         navigator: { mediaDevices },
-        window: { addEventListener(name, callback) { windowHandlers[name] = callback; } },
+        window: {
+            addEventListener(name, callback) { windowHandlers[name] = callback; },
+            location: { reload() { navigation.reloads++; } },
+        },
         console: { error() {} },
         URL: {
             createObjectURL() { return 'blob:photo'; },
@@ -131,7 +135,20 @@ function editor({ width = 1600, height = 800, decodeError = false, mediaDevices,
         });
         get('overlay-options').handlers.change();
     };
-    return { get, upload, selectOverlay, drawing, revoked, windowHandlers, requests };
+    const existingPhoto = (id) => {
+        const item = createElement('li');
+        const form = createElement('form');
+        form.action = '/edit/delete';
+        const imageId = createElement('input');
+        imageId.name = 'image_id';
+        imageId.value = String(id);
+        form.append(csrf.cloneNode(), imageId, createElement('button'));
+        item.append(form);
+        get('saved-photos').append(item);
+        get('photos-empty').hidden = true;
+        return form;
+    };
+    return { get, upload, selectOverlay, existingPhoto, drawing, revoked, windowHandlers, requests, navigation };
 }
 
 test('invalid, oversized and undecodable uploads leave the current photo untouched', async () => {
@@ -177,50 +194,60 @@ test('PNG upload previews without a camera but saving requires a loaded overlay'
     assert.equal(app.requests.length, 0);
 });
 
-test('saving prepends thumbnails without resetting the editor', async () => {
+test('successful saving reloads once and prevents duplicate saves before navigation', async () => {
     const app = editor({ responses: [
         { status: 201, body: { id: 7, url: '/uploads/first.png' } },
-        { status: 201, body: { id: 8, url: '/uploads/second.png' } },
     ] });
     await app.upload([255, 216, 255]);
     app.selectOverlay();
     await app.get('save-button').handlers.click();
+    assert.equal(app.navigation.reloads, 1);
+    assert.equal(app.get('save-button').disabled, true);
     await app.get('save-button').handlers.click();
-    const items = app.get('saved-photos').children;
-    assert.equal(items.length, 2);
-    assert.equal(items[0].children[0].href, '/uploads/second.png');
-    assert.equal(items[1].children[0].href, '/uploads/first.png');
-    assert.equal(items[0].children[0].children[0].alt, 'Saved photo 8');
-    assert.equal(app.get('photos-empty').hidden, true);
-    assert.equal(app.get('photo-preview').hidden, false);
-    assert.equal(app.get('camera-status').textContent, 'Photo saved.');
+    assert.equal(app.navigation.reloads, 1);
+    assert.equal(app.requests.length, 1);
     assert.equal(app.requests[0].body.get('csrf_token'), 'token');
+});
+
+test('a failed save keeps the photo for retry and only reloads after success', async () => {
+    const app = editor({ responses: [
+        { status: 422, body: { error: 'Choose a valid overlay.' } },
+        { status: 201, body: { id: 7, url: '/uploads/photo.png' } },
+    ] });
+    await app.upload([255, 216, 255]);
+    app.selectOverlay();
+    await app.get('save-button').handlers.click();
+    assert.equal(app.navigation.reloads, 0);
+    assert.equal(app.get('photo-preview').hidden, false);
+    assert.equal(app.get('save-button').disabled, false);
+    assert.equal(app.get('camera-status').textContent, 'Choose a valid overlay.');
+    await app.get('save-button').handlers.click();
+    assert.equal(app.navigation.reloads, 1);
 });
 
 test('deletion keeps failed thumbnails and removes successful ones with an empty state', async () => {
     const app = editor({ responses: [
-        { status: 201, body: { id: 7, url: '/uploads/photo.png' } },
         { status: 403, body: { error: 'Invalid request.' } },
         { status: 200, body: { id: 7 } },
     ] });
     await app.upload([255, 216, 255]);
     app.selectOverlay();
-    await app.get('save-button').handlers.click();
     const list = app.get('saved-photos');
-    const form = list.children[0].children[1];
+    const form = app.existingPhoto(7);
     const submit = () => list.handlers.submit({ preventDefault() {}, target: form });
     await submit();
     assert.equal(list.children.length, 1);
     assert.equal(app.get('photos-status').textContent, 'Invalid request.');
     assert.equal(form.querySelector('button').disabled, false);
-    assert.equal(app.requests[1].url, '/edit/delete');
-    assert.equal(app.requests[1].body.get('image_id'), '7');
-    assert.equal(app.requests[1].body.get('csrf_token'), 'token');
+    assert.equal(app.requests[0].url, '/edit/delete');
+    assert.equal(app.requests[0].body.get('image_id'), '7');
+    assert.equal(app.requests[0].body.get('csrf_token'), 'token');
     await submit();
     assert.equal(list.children.length, 0);
     assert.equal(app.get('photos-empty').hidden, false);
     assert.equal(app.get('photos-status').textContent, 'Photo deleted.');
     assert.equal(app.get('photo-preview').hidden, false);
+    assert.equal(app.navigation.reloads, 0);
 });
 
 test('upload stops an active camera and a late permission grant cannot replace the photo', { timeout: 1000 }, async () => {
@@ -347,5 +374,6 @@ test('drag and keyboard placement stay inside the photo and are locked during sa
     assert.ok(Math.abs(Number(body.get('overlay_x')) - 0.53) < 1e-10);
     assert.ok(Math.abs(Number(body.get('overlay_y')) - 0.55) < 1e-10);
     assert.equal(app.drawing.filter(([operation]) => operation === 'draw').length, 1);
-    assert.equal(app.get('overlay-options').disabled, false);
+    assert.equal(app.get('overlay-options').disabled, true);
+    assert.equal(app.navigation.reloads, 1);
 });
