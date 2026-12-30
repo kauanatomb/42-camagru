@@ -30,8 +30,12 @@ function smokeRequest(string $method, string $url, array $formData = [], array &
             $boundary = 'camagru-' . bin2hex(random_bytes(16));
             $requestHeaders[] = 'Content-Type: multipart/form-data; boundary=' . $boundary;
             $content = '';
-            foreach ($formData as $name => $value) {
-                $content .= "--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n";
+            $encodedForm = http_build_query($formData);
+            if ($encodedForm !== '') {
+                foreach (explode('&', $encodedForm) as $field) {
+                    [$name, $value] = array_map('urldecode', explode('=', $field, 2));
+                    $content .= "--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n";
+                }
             }
             foreach ($files as $name => $file) {
                 $content .= "--$boundary\r\nContent-Disposition: form-data; name=\"$name\"; filename=\""
@@ -141,6 +145,7 @@ test('GET edit page without being logged', static function () use ($baseUrl): vo
 
     assertSame(302, $response['status']);
     assertSame('/login', parse_url($location ?? '', PHP_URL_PATH));
+    assertSame(401, smokeRequest('POST', $baseUrl . '/edit')['status']);
 });
 
 test('GET /edit renders the editor after login', static function () use ($baseUrl): void {
@@ -151,6 +156,8 @@ test('GET /edit renders the editor after login', static function () use ($baseUr
     assertSame(200, $editor['status']);
     assertTrue(str_contains($editor['body'], 'Create a photo'));
     assertTrue(str_contains($editor['body'], 'type="file" id="photo-upload"'));
+    assertTrue(str_contains($editor['body'], 'No saved photos yet.'));
+    assertSame(403, smokeRequest('POST', $baseUrl . '/edit', [], $cookies)['status']);
 
     $overlays = new DirectoryIterator(__DIR__ . '/../public/images/overlays');
     $overlayCount = 0;
@@ -183,13 +190,26 @@ test('GET /edit renders the editor after login', static function () use ($baseUr
 test('photo uploads reject invalid content and limits, and save a decoded image', static function () use ($baseUrl): void {
     $cookies = [];
     $token = smokeLogin('upload_user', $cookies);
-    $send = static function (string $content, array $form = []) use ($baseUrl, &$cookies, $token): array {
-        return smokeRequest('POST', $baseUrl . '/edit', $form + ['csrf_token' => $token], $cookies, [
+    $overlayFiles = glob(__DIR__ . '/../public/images/overlays/*.png');
+    assertTrue($overlayFiles !== false && $overlayFiles !== [], 'Upload tests need a bundled overlay.');
+    $fields = [
+        'csrf_token' => $token,
+        'overlay' => pathinfo($overlayFiles[0], PATHINFO_FILENAME),
+        'overlay_x' => '0', 'overlay_y' => '0',
+    ];
+    $send = static function (string $content, array $form = []) use ($baseUrl, &$cookies, $fields): array {
+        return smokeRequest('POST', $baseUrl . '/edit', $form + $fields, $cookies, [
             'photo' => ['name' => 'untrusted.png', 'type' => 'image/png', 'content' => $content],
         ]);
     };
 
     $before = (int) Database::get()->query('SELECT COUNT(*) FROM images')->fetchColumn();
+    $missing = smokeRequest('POST', $baseUrl . '/edit', $fields, $cookies, [
+        'photo' => ['name' => '', 'type' => 'image/jpeg', 'content' => ''],
+    ]);
+    assertSame(422, $missing['status']);
+    $error = json_decode($missing['body'], true, 512, JSON_THROW_ON_ERROR);
+    assertSame('Send a photo no larger than 2MB.', $error['error']);
     assertSame(422, $send('not an image')['status']);
     assertSame(422, $send(str_repeat('x', 2 * 1024 * 1024 + 1))['status']);
     $photo = imagecreatetruecolor(641, 10);
@@ -319,6 +339,88 @@ test('a photo file failure does not delete its database record', static function
             rmdir($path);
         }
         Image::deleteOwned($id, $userId);
+    }
+});
+
+test('composition matches preview proportions at the edges and rejects invalid requests', static function () use ($baseUrl): void {
+    $cookies = [];
+    $token = smokeLogin('composition_user', $cookies);
+    $overlayId = 'test-' . bin2hex(random_bytes(8));
+    $overlayPath = __DIR__ . '/../public/images/overlays/' . $overlayId . '.png';
+    $savedPhotos = [];
+    try {
+        $overlay = imagecreatetruecolor(40, 20);
+        imagefill($overlay, 0, 0, imagecolorallocate($overlay, 255, 0, 0));
+        assertTrue(imagepng($overlay, $overlayPath));
+        $photo = imagecreatetruecolor(200, 100);
+        imagefill($photo, 0, 0, imagecolorallocate($photo, 255, 255, 255));
+        ob_start();
+        imagejpeg($photo);
+        $jpeg = ob_get_clean();
+        $send = static function (array $form = []) use ($baseUrl, &$cookies, $token, $overlayId, $jpeg, &$savedPhotos): array {
+            $response = smokeRequest('POST', $baseUrl . '/edit', $form + [
+                'csrf_token' => $token, 'overlay' => $overlayId,
+                'overlay_x' => '0.55', 'overlay_y' => '0.55',
+            ], $cookies, [
+                'photo' => ['name' => 'original.jpg', 'type' => 'image/jpeg', 'content' => $jpeg],
+            ]);
+            if ($response['status'] === 201) {
+                $savedPhotos[] = json_decode($response['body'], true, 512, JSON_THROW_ON_ERROR);
+            }
+            return $response;
+        };
+        $before = (int) Database::get()->query('SELECT COUNT(*) FROM images')->fetchColumn();
+        assertSame(403, $send(['csrf_token' => ['invalid']])['status']);
+        foreach ([
+            ['overlay' => null],
+            ['overlay' => ''],
+            ['overlay' => '../star'],
+            ['overlay' => ['invalid']],
+            ['overlay_x' => null],
+            ['overlay_x' => 'invalid'],
+            ['overlay_x' => ['0.55']],
+            ['overlay_x' => '0.56'],
+            ['overlay_y' => '1.1'],
+        ] as $form) {
+            $response = $send($form);
+            assertSame(422, $response['status']);
+            $result = json_decode($response['body'], true, 512, JSON_THROW_ON_ERROR);
+            assertTrue(is_string($result['error']));
+        }
+        assertSame($before, (int) Database::get()->query('SELECT COUNT(*) FROM images')->fetchColumn());
+
+        $response = $send();
+        assertSame(201, $response['status']);
+        $result = json_decode($response['body'], true, 512, JSON_THROW_ON_ERROR);
+        assertSame(1, preg_match('~^/uploads/([a-f0-9]{32}\.png)$~', $result['url'], $matches));
+        $savedPath = __DIR__ . '/../public/uploads/' . $matches[1];
+        $saved = imagecreatefrompng($savedPath);
+        assertTrue($saved !== false);
+        assertSame(0xffffff, imagecolorat($saved, 109, 55));
+        assertSame(0xffffff, imagecolorat($saved, 110, 54));
+        assertSame(0xff0000, imagecolorat($saved, 110, 55));
+        assertSame(0xff0000, imagecolorat($saved, 199, 99));
+
+        assertTrue(file_put_contents($overlayPath, 'invalid PNG') !== false);
+        $response = $send();
+        assertSame(500, $response['status']);
+        $result = json_decode($response['body'], true, 512, JSON_THROW_ON_ERROR);
+        assertSame('The selected overlay could not be loaded.', $result['error']);
+        assertSame($before + 1, (int) Database::get()->query('SELECT COUNT(*) FROM images')->fetchColumn());
+    } finally {
+        if (is_file($overlayPath)) {
+            unlink($overlayPath);
+        }
+        foreach ($savedPhotos as $savedPhoto) {
+            if (preg_match('~^/uploads/([a-f0-9]{32}\.png)$~', $savedPhoto['url'], $matches) === 1) {
+                $path = __DIR__ . '/../public/uploads/' . $matches[1];
+                if (is_file($path)) {
+                    unlink($path);
+                }
+            }
+            $stmt = Database::get()->prepare('DELETE FROM images WHERE id = :id');
+            $stmt->execute(['id' => $savedPhoto['id']]);
+        }
     }
 });
 

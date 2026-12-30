@@ -36,15 +36,12 @@ class EditingController
         }
 
         $overlayId = $_POST['overlay'] ?? null;
-        $overlayFile = null;
-        if ($overlayId !== null) {
-            $overlays = $this->overlayCatalog();
-            if (!is_string($overlayId) || !isset($overlays[$overlayId])) {
-                $this->json(422, ['error' => 'Choose a valid overlay.']);
-                return;
-            }
-            $overlayFile = $overlays[$overlayId];
+        $overlays = $this->overlayCatalog();
+        if (!is_string($overlayId) || !isset($overlays[$overlayId])) {
+            $this->json(422, ['error' => 'Choose a valid overlay.']);
+            return;
         }
+        $overlayFile = $overlays[$overlayId];
 
         $upload = $_FILES['photo'] ?? [];
         $tmp = $upload['tmp_name'] ?? null;
@@ -69,7 +66,7 @@ class EditingController
             return;
         }
 
-        if ($overlayFile !== null && !$this->applyOverlay($photo, $overlayFile)) {
+        if (!$this->applyOverlay($photo, $overlayFile)) {
             return;
         }
 
@@ -168,8 +165,9 @@ class EditingController
 
     private function applyOverlay(GdImage $photo, string $overlayFile): bool
     {
-        $overlay = imagecreatefrompng(self::OVERLAY_DIRECTORY . '/' . $overlayFile);
+        $overlay = @imagecreatefrompng(self::OVERLAY_DIRECTORY . '/' . $overlayFile);
         if ($overlay === false) {
+            error_log('Could not decode bundled overlay: ' . $overlayFile);
             $this->json(500, ['error' => 'The selected overlay could not be loaded.']);
             return false;
         }

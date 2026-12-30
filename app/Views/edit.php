@@ -19,7 +19,7 @@
                    aria-describedby="upload-help">
             <p id="upload-help" class="card-description">
                 JPEG or PNG, up to 2 MB. Photos are resized to fit 640 by 640 pixels.
-                Choose an overlay, or save your uploaded photo as-is.
+                Select an overlay before saving your uploaded photo.
             </p>
         </div>
         <p id="overlay-help" class="card-description" hidden>
@@ -30,7 +30,7 @@
             <legend>Choose an overlay</legend>
 
             <?php if ($overlays === []): ?>
-                <p>No overlays are available right now.</p>
+                <p>No overlays are available right now. An overlay is required to capture or save a photo.</p>
             <?php else: ?>
                 <div class="overlay-list">
                     <?php foreach ($overlays as $id => $filename): ?>

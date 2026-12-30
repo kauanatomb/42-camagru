@@ -4,7 +4,8 @@ Small web app to take photos with your webcam, add overlay images, and share the
 
 ## Status
 
-Base setup done: Docker, router, database, session, CSRF helper, layout and home page. Authentication is next. No user feature is implemented yet.
+Base setup, authentication, and the editing page are implemented.
+Public gallery, likes, comments, and comment notifications are next.
 
 ## Stack
 
@@ -61,7 +62,7 @@ docker/     Nginx and PHP configuration (php.ini, msmtp, entrypoint)
 ## Roadmap - at the moment
 
 1. Base setup ✅
-2. Auth: sign up, email confirmation, login, password reset, profile
-3. Editing page: webcam, overlays, server-side merge, upload
+2. Auth: sign up, email confirmation, login, password reset, profile ✅
+3. Editing page: webcam, overlays, server-side merge, upload, deletion ✅
 4. Gallery: pagination, likes, comments, email notifications
 5. Security and responsive pass

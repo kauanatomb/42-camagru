@@ -32,9 +32,10 @@ function getSelectedOverlay() {
 function updateButtons() {
     captureButton.disabled = loadingPhoto || !cameraReady || getSelectedOverlay() === null;
     saveButton.disabled = saving || loadingPhoto || photoPreview.hidden
-        || (getSelectedOverlay() !== null && position === null);
+        || getSelectedOverlay() === null || position === null;
     retakeButton.disabled = saving || loadingPhoto;
     photoUpload.disabled = saving || loadingPhoto;
+    overlayOptions.disabled = saving || loadingPhoto;
 }
 
 function moveOverlay(x, y) {
@@ -80,7 +81,7 @@ function selectPreviewOverlay() {
         overlayPreview.src = selected.closest('label').querySelector('img').src;
         showOverlay();
     } else if (!photoPreview.hidden && !saving) {
-        cameraStatus.textContent = 'Photo ready. Save it as-is or add an overlay.';
+        cameraStatus.textContent = 'Select an overlay before saving your photo.';
     }
 }
 
@@ -93,7 +94,7 @@ overlayPreview.addEventListener('error', function () {
 });
 
 overlayPreview.addEventListener('pointerdown', function (event) {
-    if (position === null || drag !== null || event.button !== 0) {
+    if (saving || loadingPhoto || position === null || drag !== null || event.button !== 0) {
         return;
     }
 
@@ -103,7 +104,7 @@ overlayPreview.addEventListener('pointerdown', function (event) {
 });
 
 overlayPreview.addEventListener('pointermove', function (event) {
-    if (drag === null || drag.id !== event.pointerId || position === null) {
+    if (saving || loadingPhoto || drag === null || drag.id !== event.pointerId || position === null) {
         return;
     }
 
@@ -125,7 +126,8 @@ overlayPreview.addEventListener('keydown', function (event) {
         ArrowLeft: [-0.02, 0], ArrowRight: [0.02, 0],
         ArrowUp: [0, -0.02], ArrowDown: [0, 0.02],
     };
-    if (position !== null && event.key.startsWith('Arrow') && offsets[event.key]) {
+    if (!saving && !loadingPhoto && position !== null
+        && event.key.startsWith('Arrow') && offsets[event.key]) {
         event.preventDefault();
         const [dx, dy] = offsets[event.key];
         moveOverlay(position.x + dx, position.y + dy);
@@ -367,7 +369,13 @@ savedPhotos.addEventListener('submit', async function (event) {
 saveButton.addEventListener('click', async function () {
     const overlay = getSelectedOverlay();
     const placement = position === null ? null : { x: position.x, y: position.y };
-    if (saving || loadingPhoto || photoPreview.hidden || (overlay !== null && placement === null)) {
+    if (saving || loadingPhoto || photoPreview.hidden) {
+        return;
+    }
+    if (overlay === null || placement === null) {
+        cameraStatus.textContent = overlay === null
+            ? 'Select an overlay before saving your photo.'
+            : 'Wait for the selected overlay to load before saving.';
         return;
     }
 
@@ -389,11 +397,9 @@ saveButton.addEventListener('click', async function () {
 
         const data = new FormData();
         data.append('photo', photo, 'capture.jpg');
-        if (overlay !== null && placement !== null) {
-            data.append('overlay', overlay.value);
-            data.append('overlay_x', String(placement.x));
-            data.append('overlay_y', String(placement.y));
-        }
+        data.append('overlay', overlay.value);
+        data.append('overlay_x', String(placement.x));
+        data.append('overlay_y', String(placement.y));
         data.append('csrf_token', csrfField.value);
 
         const result = await photoRequest('/edit', data);
