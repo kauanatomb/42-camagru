@@ -8,6 +8,7 @@ require __DIR__ .'/../app/Core/View.php';
 require __DIR__ . '/../app/config.php';
 require __DIR__ . '/../app/Core/Database.php';
 require __DIR__ . '/../app/Models/User.php';
+require __DIR__ . '/../app/Models/Image.php';
 require __DIR__ . '/../app/Core/Mailer.php';
 require __DIR__ . '/../app/Controllers/ProfileController.php';
 require __DIR__ . '/../app/Controllers/EditingController.php';
@@ -41,4 +42,5 @@ $router->add('POST', '/profile', [$profileController, 'update']);
 
 $router->add('GET', '/edit', [$editingController, 'show']);
 $router->add('POST', '/edit', [$editingController, 'create']);
+$router->add('POST', '/edit/delete', [$editingController, 'delete']);
 $router->dispatch($_SERVER['REQUEST_METHOD'], $_SERVER['REQUEST_URI']);

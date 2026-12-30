@@ -1,0 +1,41 @@
+<?php
+class Image
+{
+    public static function create(int $userId, string $filename): int
+    {
+        $stmt = Database::get()->prepare(
+            'INSERT INTO images (user_id, filename) VALUES (:user_id, :filename)'
+        );
+        $stmt->execute(['user_id' => $userId, 'filename' => $filename]);
+        return (int) Database::get()->lastInsertId();
+    }
+
+    public static function findByUser(int $userId): array
+    {
+        $stmt = Database::get()->prepare(
+            'SELECT id, filename, created_at FROM images
+             WHERE user_id = :user_id ORDER BY created_at DESC, id DESC'
+        );
+        $stmt->execute(['user_id' => $userId]);
+        return $stmt->fetchAll();
+    }
+
+    public static function findOwned(int $id, int $userId): ?array
+    {
+        $stmt = Database::get()->prepare(
+            'SELECT id, filename FROM images WHERE id = :id AND user_id = :user_id'
+        );
+        $stmt->execute(['id' => $id, 'user_id' => $userId]);
+        $image = $stmt->fetch();
+        return $image ?: null;
+    }
+
+    public static function deleteOwned(int $id, int $userId): bool
+    {
+        $stmt = Database::get()->prepare(
+            'DELETE FROM images WHERE id = :id AND user_id = :user_id'
+        );
+        $stmt->execute(['id' => $id, 'user_id' => $userId]);
+        return $stmt->rowCount() === 1;
+    }
+}

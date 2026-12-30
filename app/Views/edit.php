@@ -60,7 +60,26 @@
 
     <aside class="editing-sidebar" aria-labelledby="your-photos-title">
         <h2 id="your-photos-title">Your photos</h2>
-        <p class="card-description">Your saved photos will appear here.</p>
+        <p id="photos-status" role="status"></p>
+        <p id="photos-empty" class="card-description" <?= $images !== [] ? 'hidden' : '' ?>>
+            No saved photos yet.
+        </p>
+        <ul id="saved-photos" class="saved-photos" tabindex="0" aria-labelledby="your-photos-title">
+            <?php foreach ($images as $image): ?>
+                <li class="saved-photo">
+                    <a href="/uploads/<?= rawurlencode($image['filename']) ?>">
+                        <img src="/uploads/<?= rawurlencode($image['filename']) ?>"
+                             alt="Saved photo <?= View::e((string) $image['id']) ?>" loading="lazy">
+                    </a>
+                    <form action="/edit/delete" method="post">
+                        <?= Csrf::field() ?>
+                        <input type="hidden" name="image_id" value="<?= View::e((string) $image['id']) ?>">
+                        <button type="submit" class="home-button"
+                                aria-label="Delete photo <?= View::e((string) $image['id']) ?>">Delete</button>
+                    </form>
+                </li>
+            <?php endforeach; ?>
+        </ul>
     </aside>
 </div>
 

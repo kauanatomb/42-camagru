@@ -17,6 +17,7 @@ class EditingController
             'title' => 'Create',
             'overlays' => $this->overlayCatalog(),
             'overlayFraction' => self::OVERLAY_FRACTION,
+            'images' => Image::findByUser((int) $user['id']),
         ]);
     }
 
@@ -84,10 +85,7 @@ class EditingController
         }
 
         try {
-            $stmt = Database::get()->prepare(
-                'INSERT INTO images (user_id, filename) VALUES (:user_id, :filename)'
-            );
-            $stmt->execute(['user_id' => $user['id'], 'filename' => $filename]);
+            $id = Image::create((int) $user['id'], $filename);
         } catch (PDOException $error) {
             unlink($path);
             error_log($error->getMessage());
@@ -95,7 +93,77 @@ class EditingController
             return;
         }
 
-        $this->json(201, ['url' => '/uploads/' . $filename]);
+        $this->json(201, ['id' => $id, 'url' => '/uploads/' . $filename]);
+    }
+
+    public function delete(): void
+    {
+        $user = $this->currentUser();
+        if ($user === null) {
+            $this->json(401, ['error' => 'Log in to delete a photo.']);
+            return;
+        }
+
+        $token = $_POST['csrf_token'] ?? null;
+        if (!is_string($token) || !Csrf::verify($token)) {
+            $this->json(403, ['error' => 'Invalid request. Reload the page and try again.']);
+            return;
+        }
+
+        $value = $_POST['image_id'] ?? null;
+        $id = is_string($value)
+            ? filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
+            : false;
+        if ($id === false) {
+            $this->json(422, ['error' => 'Choose a valid photo.']);
+            return;
+        }
+
+        $pdo = Database::get();
+        try {
+            $pdo->beginTransaction();
+            $image = Image::findOwned($id, (int) $user['id']);
+            if ($image === null) {
+                $pdo->rollBack();
+                $this->json(404, ['error' => 'Photo not found.']);
+                return;
+            }
+
+            if (preg_match('/\A[a-f0-9]{32}\.png\z/', $image['filename']) !== 1) {
+                $pdo->rollBack();
+                error_log('Invalid stored filename for image ' . $id);
+                $this->json(500, ['error' => 'The photo file could not be deleted.']);
+                return;
+            }
+
+            $path = __DIR__ . '/../../public/uploads/' . $image['filename'];
+            if (!Image::deleteOwned($id, (int) $user['id'])) {
+                $pdo->rollBack();
+                $this->json(404, ['error' => 'Photo not found.']);
+                return;
+            }
+
+            if (file_exists($path) || is_link($path)) {
+                if (!is_file($path) || is_link($path) || !@unlink($path)) {
+                    $pdo->rollBack();
+                    error_log('Could not delete photo file for image ' . $id);
+                    $this->json(500, ['error' => 'The photo file could not be deleted.']);
+                    return;
+                }
+            } else {
+                error_log('Photo file was already missing for image ' . $id);
+            }
+            $pdo->commit();
+        } catch (PDOException $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log($error->getMessage());
+            $this->json(500, ['error' => 'The photo could not be deleted.']);
+            return;
+        }
+
+        $this->json(200, ['id' => $id]);
     }
 
     private function applyOverlay(GdImage $photo, string $overlayFile): bool

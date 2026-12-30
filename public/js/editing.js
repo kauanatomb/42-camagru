@@ -13,6 +13,9 @@ const overlayPreview = document.getElementById('overlay-preview');
 const overlayHelp = document.getElementById('overlay-help');
 const overlayFraction = Number(photoPreview.dataset.overlayFraction);
 const csrfField = photoActions.parentElement.querySelector('input[name="csrf_token"]');
+const savedPhotos = document.getElementById('saved-photos');
+const photosEmpty = document.getElementById('photos-empty');
+const photosStatus = document.getElementById('photos-status');
 
 let cameraReady = false;
 let cameraStream = null;
@@ -297,6 +300,70 @@ retakeButton.addEventListener('click', function () {
     startCamera();
 });
 
+function addSavedPhoto(id, url) {
+    const item = document.createElement('li');
+    item.className = 'saved-photo';
+    const link = document.createElement('a');
+    link.href = url;
+    const image = document.createElement('img');
+    image.src = url;
+    image.alt = `Saved photo ${id}`;
+    image.loading = 'lazy';
+    link.append(image);
+
+    const form = document.createElement('form');
+    form.action = '/edit/delete';
+    form.method = 'post';
+    const token = csrfField.cloneNode();
+    const imageId = document.createElement('input');
+    imageId.type = 'hidden';
+    imageId.name = 'image_id';
+    imageId.value = String(id);
+    const button = document.createElement('button');
+    button.type = 'submit';
+    button.className = 'home-button';
+    button.textContent = 'Delete';
+    button.setAttribute('aria-label', `Delete photo ${id}`);
+    form.append(token, imageId, button);
+    item.append(link, form);
+    savedPhotos.prepend(item);
+    photosEmpty.hidden = true;
+}
+
+async function photoRequest(url, data) {
+    const response = await fetch(url, { method: 'POST', body: data });
+    if (!(response.headers.get('Content-Type') || '').includes('application/json')) {
+        throw new Error('Unexpected server response (' + response.status + '). Reload the page and try again.');
+    }
+    const result = await response.json();
+    if (!response.ok) {
+        throw new Error(result.error || 'The photo request failed.');
+    }
+    return result;
+}
+
+savedPhotos.addEventListener('submit', async function (event) {
+    event.preventDefault();
+    const form = event.target;
+    const button = form.querySelector('button');
+    if (button.disabled) {
+        return;
+    }
+
+    button.disabled = true;
+    photosStatus.textContent = 'Deleting your photo...';
+    try {
+        await photoRequest(form.action, new FormData(form));
+        form.closest('li').remove();
+        photosEmpty.hidden = savedPhotos.children.length !== 0;
+        photosStatus.textContent = 'Photo deleted.';
+    } catch (error) {
+        photosStatus.textContent = error.message;
+    } finally {
+        button.disabled = false;
+    }
+});
+
 saveButton.addEventListener('click', async function () {
     const overlay = getSelectedOverlay();
     const placement = position === null ? null : { x: position.x, y: position.y };
@@ -329,15 +396,8 @@ saveButton.addEventListener('click', async function () {
         }
         data.append('csrf_token', csrfField.value);
 
-        const response = await fetch('/edit', { method: 'POST', body: data });
-        if (!(response.headers.get('Content-Type') || '').includes('application/json')) {
-            throw new Error('Could not save the photo. Unexpected server response (' + response.status + ').');
-        }
-        const result = await response.json();
-
-        if (!response.ok) {
-            throw new Error(result.error || 'Could not save the photo.');
-        }
+        const result = await photoRequest('/edit', data);
+        addSavedPhoto(result.id, result.url);
 
         cameraStatus.textContent = 'Photo saved.';
     } catch (error) {

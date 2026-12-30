@@ -217,12 +217,108 @@ test('photo uploads reject invalid content and limits, and save a decoded image'
         $stmt = Database::get()->prepare('SELECT user_id FROM images WHERE filename = :filename');
         $stmt->execute(['filename' => $filename]);
         assertSame(User::findByUsername('upload_user')['id'], (int) $stmt->fetchColumn());
+        assertTrue(is_int($result['id']) && $result['id'] > 0);
+        $editor = smokeRequest('GET', $baseUrl . '/edit', [], $cookies);
+        assertSame(200, $editor['status']);
+        assertTrue(str_contains($editor['body'], 'src="' . $result['url'] . '"'));
+        assertTrue(str_contains($editor['body'], 'name="image_id" value="' . $result['id'] . '"'));
     } finally {
         if (is_file($path)) {
             unlink($path);
         }
         $stmt = Database::get()->prepare('DELETE FROM images WHERE filename = :filename');
         $stmt->execute(['filename' => $filename]);
+    }
+});
+
+test('editor lists only owned photos and deletion requires login, CSRF and ownership', static function () use ($baseUrl): void {
+    $ownerCookies = [];
+    $ownerToken = smokeLogin('photo_owner', $ownerCookies);
+    $otherCookies = [];
+    $otherToken = smokeLogin('photo_other', $otherCookies);
+    $ownerId = (int) User::findByUsername('photo_owner')['id'];
+    $otherId = (int) User::findByUsername('photo_other')['id'];
+    $fixtures = [];
+    try {
+        foreach ([$ownerId, $ownerId, $otherId] as $userId) {
+            $filename = bin2hex(random_bytes(16)) . '.png';
+            $path = __DIR__ . '/../public/uploads/' . $filename;
+            $id = Image::create($userId, $filename);
+            $fixtures[] = ['id' => $id, 'filename' => $filename, 'path' => $path];
+            assertTrue(imagepng(imagecreatetruecolor(10, 10), $path));
+        }
+        [$older, $newer, $other] = $fixtures;
+        $editor = smokeRequest('GET', $baseUrl . '/edit', [], $ownerCookies);
+        assertSame(200, $editor['status']);
+        $newerPosition = strpos($editor['body'], 'src="/uploads/' . $newer['filename'] . '"');
+        $olderPosition = strpos($editor['body'], 'src="/uploads/' . $older['filename'] . '"');
+        assertTrue($newerPosition !== false && $olderPosition !== false);
+        assertTrue($newerPosition < $olderPosition, 'Newest thumbnails must appear first.');
+        assertTrue(!str_contains($editor['body'], $other['filename']), 'Other users photos must not appear.');
+
+        assertSame(401, smokeRequest('POST', $baseUrl . '/edit/delete', [
+            'image_id' => $older['id'], 'csrf_token' => $ownerToken,
+        ])['status']);
+        foreach (['', 'wrong-token'] as $token) {
+            assertSame(403, smokeRequest('POST', $baseUrl . '/edit/delete', [
+                'image_id' => $older['id'], 'csrf_token' => $token,
+            ], $ownerCookies)['status']);
+        }
+        assertSame(422, smokeRequest('POST', $baseUrl . '/edit/delete', [
+            'image_id' => ['invalid'], 'csrf_token' => $ownerToken,
+        ], $ownerCookies)['status']);
+        assertSame(404, smokeRequest('POST', $baseUrl . '/edit/delete', [
+            'image_id' => $older['id'], 'csrf_token' => $otherToken,
+        ], $otherCookies)['status']);
+        assertTrue(is_file($older['path']));
+        assertTrue(Image::findOwned($older['id'], $ownerId) !== null);
+
+        $deleted = smokeRequest('POST', $baseUrl . '/edit/delete', [
+            'image_id' => $older['id'], 'csrf_token' => $ownerToken,
+        ], $ownerCookies);
+        assertSame(200, $deleted['status']);
+        assertSame(['id' => $older['id']], json_decode($deleted['body'], true, 512, JSON_THROW_ON_ERROR));
+        clearstatcache(true, $older['path']);
+        assertTrue(!is_file($older['path']));
+        assertSame(null, Image::findOwned($older['id'], $ownerId));
+        assertTrue(is_file($newer['path']) && is_file($other['path']));
+        assertSame(404, smokeRequest('POST', $baseUrl . '/edit/delete', [
+            'image_id' => $older['id'], 'csrf_token' => $ownerToken,
+        ], $ownerCookies)['status']);
+
+        $editor = smokeRequest('GET', $baseUrl . '/edit', [], $ownerCookies);
+        assertTrue(!str_contains($editor['body'], $older['filename']));
+        assertTrue(str_contains($editor['body'], $newer['filename']));
+    } finally {
+        foreach ($fixtures as $fixture) {
+            if (is_file($fixture['path'])) {
+                unlink($fixture['path']);
+            }
+            $stmt = Database::get()->prepare('DELETE FROM images WHERE id = :id');
+            $stmt->execute(['id' => $fixture['id']]);
+        }
+    }
+});
+
+test('a photo file failure does not delete its database record', static function () use ($baseUrl): void {
+    $cookies = [];
+    $token = smokeLogin('photo_failure', $cookies);
+    $userId = (int) User::findByUsername('photo_failure')['id'];
+    $filename = bin2hex(random_bytes(16)) . '.png';
+    $path = __DIR__ . '/../public/uploads/' . $filename;
+    $id = Image::create($userId, $filename);
+    try {
+        assertTrue(mkdir($path), 'Create a directory to simulate an invalid stored photo file.');
+        $response = smokeRequest('POST', $baseUrl . '/edit/delete', [
+            'image_id' => $id, 'csrf_token' => $token,
+        ], $cookies);
+        assertSame(500, $response['status']);
+        assertTrue(Image::findOwned($id, $userId) !== null, 'Database deletion must be rolled back.');
+    } finally {
+        if (is_dir($path)) {
+            rmdir($path);
+        }
+        Image::deleteOwned($id, $userId);
     }
 });
 

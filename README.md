@@ -42,6 +42,12 @@ With the app running, run the HTTP smoke tests separately:
 docker compose exec php php tests/smoke_test.php
 ```
 
+Run the dependency-free JavaScript editor tests with Node.js:
+
+```powershell
+node --test tests\editing.test.js
+```
+
 ## Structure
 
 ```
