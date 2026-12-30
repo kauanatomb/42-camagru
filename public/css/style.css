@@ -324,10 +324,33 @@ a:focus-visible, button:focus-visible {
 }
 
 @media (max-width: 700px) {
-    .site-header { padding: 18px 20px; }
+    .site-header {
+        flex-direction: column;
+        gap: 12px;
+        padding: 18px 20px;
+    }
     .logo { font-size: 24px; }
-    .site-header nav a { margin-left: 16px; }
-    .site-header nav .nav-login { padding: 7px 14px; }
+    .site-header nav {
+        width: 100%;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+    }
+    .site-header nav a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        margin: 0;
+        padding: 8px;
+        white-space: nowrap;
+    }
+    .site-header nav .nav-login {
+        align-items: center;
+        min-height: 44px;
+        padding: 7px 14px;
+        white-space: nowrap;
+    }
+    .site-header nav .nav-logout { margin: 0; }
     .container { padding: 36px 24px 48px; }
     .login-page { flex-direction: column; align-items: stretch; }
     .welcome { width: 100%; padding: 0; }
@@ -344,11 +367,9 @@ a:focus-visible, button:focus-visible {
     .gallery-heading { flex-direction: column; align-items: flex-start; }
     .gallery-heading > p { margin-top: 12px; }
     .gallery-heading h2 { font-size: 26px; }
-    .site-header nav .nav-logout { margin-left: 16px; }
 }
 
 @media (max-width: 380px) {
-    .site-header nav a { margin-left: 10px; }
     .logo-icon { display: none; }
     .welcome h1 { font-size: 34px; }
     .photo-collage { transform: scale(0.65); height: 185px; }
