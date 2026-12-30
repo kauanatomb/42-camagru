@@ -13,6 +13,15 @@
             </div>
         </div>
         <p id="camera-status" role="status">Starting your camera…</p>
+        <div class="photo-upload">
+            <label for="photo-upload">Or upload a photo</label>
+            <input type="file" id="photo-upload" accept="image/jpeg,image/png"
+                   aria-describedby="upload-help">
+            <p id="upload-help" class="card-description">
+                JPEG or PNG, up to 2 MB. Photos are resized to fit 640 by 640 pixels.
+                Choose an overlay, or save your uploaded photo as-is.
+            </p>
+        </div>
         <p id="overlay-help" class="card-description" hidden>
             Drag the overlay or focus it and use the arrow keys to move it.
         </p>

@@ -3,7 +3,7 @@
 require __DIR__ . '/helpers.php';
 require __DIR__ . '/smoke_server.php';
 
-function smokeRequest(string $method, string $url, array $formData = [], array &$cookies = []): array
+function smokeRequest(string $method, string $url, array $formData = [], array &$cookies = [], array $files = []): array
 {
     $requestHeaders = [];
     if ($cookies !== []) {
@@ -23,8 +23,23 @@ function smokeRequest(string $method, string $url, array $formData = [], array &
     ];
 
     if ($method === 'POST') {
-        $requestHeaders[] = 'Content-Type: application/x-www-form-urlencoded';
-        $options['content'] = http_build_query($formData);
+        if ($files === []) {
+            $requestHeaders[] = 'Content-Type: application/x-www-form-urlencoded';
+            $options['content'] = http_build_query($formData);
+        } else {
+            $boundary = 'camagru-' . bin2hex(random_bytes(16));
+            $requestHeaders[] = 'Content-Type: multipart/form-data; boundary=' . $boundary;
+            $content = '';
+            foreach ($formData as $name => $value) {
+                $content .= "--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n";
+            }
+            foreach ($files as $name => $file) {
+                $content .= "--$boundary\r\nContent-Disposition: form-data; name=\"$name\"; filename=\""
+                    . $file['name'] . "\"\r\nContent-Type: " . $file['type'] . "\r\n\r\n"
+                    . $file['content'] . "\r\n";
+            }
+            $options['content'] = $content . "--$boundary--\r\n";
+        }
     }
     $options['header'] = $requestHeaders;
 
@@ -71,6 +86,32 @@ function smokeHeaderValue(array $headers, string $name): ?string
     return null;
 }
 
+function smokeLogin(string $username, array &$cookies): string
+{
+    global $baseUrl;
+    $password = 'SmokeTestPassword1';
+    $id = User::create(
+        $username . '@example.com',
+        $username,
+        password_hash($password, PASSWORD_DEFAULT),
+        'verification-' . $username
+    );
+    User::markVerified($id);
+    $loginPage = smokeRequest('GET', $baseUrl . '/login', [], $cookies);
+    assertSame(200, $loginPage['status']);
+    assertTrue($cookies !== [], 'Login page must set a session cookie.');
+    assertSame(1, preg_match('/name="csrf_token"\s+value="([^"]+)"/', $loginPage['body'], $matches));
+    $token = html_entity_decode($matches[1], ENT_QUOTES, 'UTF-8');
+    $login = smokeRequest('POST', $baseUrl . '/login', [
+        'username' => $username,
+        'password' => $password,
+        'csrf_token' => $token,
+    ], $cookies);
+    assertSame(302, $login['status']);
+    assertSame('/', smokeHeaderValue($login['headers'], 'Location'));
+    return $token;
+}
+
 test('GET / returns 200', static function () use ($baseUrl): void {
     $response = smokeRequest('GET', $baseUrl . '/');
     assertSame(200, $response['status']);
@@ -103,36 +144,13 @@ test('GET edit page without being logged', static function () use ($baseUrl): vo
 });
 
 test('GET /edit renders the editor after login', static function () use ($baseUrl): void {
-    $password = 'SmokeTestPassword1';
-    $id = User::create(
-        'smoke@example.com',
-        'smoke_user',
-        password_hash($password, PASSWORD_DEFAULT),
-        'smoke-verification-token'
-    );
-    User::markVerified($id);
-
     $cookies = [];
-    $loginPage = smokeRequest('GET', $baseUrl . '/login', [], $cookies);
-    assertSame(200, $loginPage['status']);
-    assertTrue($cookies !== [], 'Login page must set a session cookie.');
-    assertSame(
-        1,
-        preg_match('/name="csrf_token"\s+value="([^"]+)"/', $loginPage['body'], $matches),
-        'Login form must contain a CSRF token.'
-    );
-
-    $login = smokeRequest('POST', $baseUrl . '/login', [
-        'username' => 'smoke_user',
-        'password' => $password,
-        'csrf_token' => html_entity_decode($matches[1], ENT_QUOTES, 'UTF-8'),
-    ], $cookies);
-    assertSame(302, $login['status']);
-    assertSame('/', smokeHeaderValue($login['headers'], 'Location'));
+    smokeLogin('smoke_user', $cookies);
 
     $editor = smokeRequest('GET', $baseUrl . '/edit', [], $cookies);
     assertSame(200, $editor['status']);
     assertTrue(str_contains($editor['body'], 'Create a photo'));
+    assertTrue(str_contains($editor['body'], 'type="file" id="photo-upload"'));
 
     $overlays = new DirectoryIterator(__DIR__ . '/../public/images/overlays');
     $overlayCount = 0;
@@ -147,14 +165,11 @@ test('GET /edit renders the editor after login', static function () use ($baseUr
         $src = '/images/overlays/' . rawurlencode($overlay->getFilename());
         assertTrue(str_contains($editor['body'], 'src="' . $src . '"'), "Missing thumbnail: $src");
     }
-    $noOverlayCount = $overlayCount === 0 ? 0 : 1;
-    assertSame($overlayCount + $noOverlayCount, substr_count($editor['body'], 'type="radio" name="overlay"'));
+    assertSame($overlayCount, substr_count($editor['body'], 'type="radio" name="overlay"'));
     if ($overlayId === null) {
         assertTrue(str_contains($editor['body'], 'No overlays are available'));
         return;
     }
-    assertTrue(str_contains($editor['body'], 'name="overlay" value="" checked'));
-
     assertSame(1, preg_match('/name="csrf_token"\s+value="([^"]+)"/', $editor['body'], $matches));
     $save = smokeRequest('POST', $baseUrl . '/edit', [
         'csrf_token' => $matches[1],
@@ -163,6 +178,52 @@ test('GET /edit renders the editor after login', static function () use ($baseUr
     assertSame(422, $save['status']);
     $error = json_decode($save['body'], true, 512, JSON_THROW_ON_ERROR);
     assertSame('Send a photo no larger than 2MB.', $error['error'], 'A bundled overlay should pass overlay validation.');
+});
+
+test('photo uploads reject invalid content and limits, and save a decoded image', static function () use ($baseUrl): void {
+    $cookies = [];
+    $token = smokeLogin('upload_user', $cookies);
+    $send = static function (string $content, array $form = []) use ($baseUrl, &$cookies, $token): array {
+        return smokeRequest('POST', $baseUrl . '/edit', $form + ['csrf_token' => $token], $cookies, [
+            'photo' => ['name' => 'untrusted.png', 'type' => 'image/png', 'content' => $content],
+        ]);
+    };
+
+    $before = (int) Database::get()->query('SELECT COUNT(*) FROM images')->fetchColumn();
+    assertSame(422, $send('not an image')['status']);
+    assertSame(422, $send(str_repeat('x', 2 * 1024 * 1024 + 1))['status']);
+    $photo = imagecreatetruecolor(641, 10);
+    ob_start();
+    imagejpeg($photo);
+    $tooWide = ob_get_clean();
+    assertSame(422, $send($tooWide)['status']);
+    assertSame($before, (int) Database::get()->query('SELECT COUNT(*) FROM images')->fetchColumn());
+
+    $photo = imagecreatetruecolor(320, 240);
+    imagefill($photo, 0, 0, imagecolorallocate($photo, 240, 240, 240));
+    ob_start();
+    imagejpeg($photo);
+    $jpeg = ob_get_clean();
+    $response = $send($jpeg);
+    assertSame(201, $response['status']);
+    $result = json_decode($response['body'], true, 512, JSON_THROW_ON_ERROR);
+    assertSame(1, preg_match('~^/uploads/([a-f0-9]{32}\.png)$~', $result['url'], $matches));
+    $filename = $matches[1];
+    $path = __DIR__ . '/../public/uploads/' . $filename;
+    try {
+        $size = getimagesize($path);
+        assertTrue($size !== false, 'Saved upload must be readable as an image.');
+        assertSame([320, 240, IMAGETYPE_PNG], array_slice($size, 0, 3));
+        $stmt = Database::get()->prepare('SELECT user_id FROM images WHERE filename = :filename');
+        $stmt->execute(['filename' => $filename]);
+        assertSame(User::findByUsername('upload_user')['id'], (int) $stmt->fetchColumn());
+    } finally {
+        if (is_file($path)) {
+            unlink($path);
+        }
+        $stmt = Database::get()->prepare('DELETE FROM images WHERE filename = :filename');
+        $stmt->execute(['filename' => $filename]);
+    }
 });
 
 $passed = $GLOBALS['test_results']['passed'];

@@ -4,6 +4,7 @@ const captureActions = document.getElementById('capture-actions');
 const photoActions = document.getElementById('photo-actions');
 const retakeButton = document.getElementById('retake-button');
 const saveButton = document.getElementById('save-button');
+const photoUpload = document.getElementById('photo-upload');
 const camera = document.getElementById('camera');
 const cameraStatus = document.getElementById('camera-status');
 const capturedPhoto = document.getElementById('captured-photo');
@@ -16,6 +17,8 @@ const csrfField = photoActions.parentElement.querySelector('input[name="csrf_tok
 let cameraReady = false;
 let cameraStream = null;
 let saving = false;
+let loadingPhoto = false;
+let cameraRequest = 0;
 let position = null;
 let drag = null;
 
@@ -24,10 +27,11 @@ function getSelectedOverlay() {
 }
 
 function updateButtons() {
-    captureButton.disabled = !cameraReady || getSelectedOverlay() === null;
-    saveButton.disabled = saving || photoPreview.hidden
+    captureButton.disabled = loadingPhoto || !cameraReady || getSelectedOverlay() === null;
+    saveButton.disabled = saving || loadingPhoto || photoPreview.hidden
         || (getSelectedOverlay() !== null && position === null);
-    retakeButton.disabled = saving;
+    retakeButton.disabled = saving || loadingPhoto;
+    photoUpload.disabled = saving || loadingPhoto;
 }
 
 function moveOverlay(x, y) {
@@ -73,7 +77,7 @@ function selectPreviewOverlay() {
         overlayPreview.src = selected.closest('label').querySelector('img').src;
         showOverlay();
     } else if (!photoPreview.hidden && !saving) {
-        cameraStatus.textContent = 'Photo captured. Save it as-is or add an overlay.';
+        cameraStatus.textContent = 'Photo ready. Save it as-is or add an overlay.';
     }
 }
 
@@ -130,11 +134,14 @@ camera.addEventListener('playing', function () {
         return;
     }
     cameraReady = camera.videoWidth > 0 && camera.videoHeight > 0;
-    cameraStatus.textContent = 'Your camera is ready. Select an overlay before taking a photo.';
+    if (!loadingPhoto) {
+        cameraStatus.textContent = 'Your camera is ready. Select an overlay before taking a photo.';
+    }
     updateButtons();
 });
 
 function stopCamera() {
+    cameraRequest++;
     if (cameraStream !== null) {
         cameraStream.getTracks().forEach(function (track) {
             track.stop();
@@ -147,61 +154,56 @@ function stopCamera() {
 }
 
 async function startCamera() {
+    const request = ++cameraRequest;
     cameraStatus.textContent = 'Starting your camera...';
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         cameraStatus.textContent =
-            'Camera access is unavailable. Use localhost or HTTPS with a supported browser.';
+            'Camera access is unavailable. Upload a photo, or use localhost or HTTPS with a supported browser.';
         return;
     }
 
     try {
-        cameraStream = await navigator.mediaDevices.getUserMedia({
+        const stream = await navigator.mediaDevices.getUserMedia({
             video: true,
             audio: false,
         });
 
+        if (request !== cameraRequest) {
+            stream.getTracks().forEach(function (track) {
+                track.stop();
+            });
+            return;
+        }
+        cameraStream = stream;
         camera.srcObject = cameraStream;
         await camera.play();
     } catch (error) {
+        if (request !== cameraRequest) {
+            return;
+        }
         stopCamera();
 
         cameraStatus.textContent = error.name === 'NotAllowedError'
-            ? 'Camera permission was denied. Allow access in your browser to use the webcam.'
-            : 'Could not start the camera. Check that it is connected and not in use.';
+            ? 'Camera permission was denied. Upload a photo, or allow access to use the webcam.'
+            : 'Could not start the camera. Upload a photo, or check that the camera is connected and not in use.';
 
         console.error('Camera startup failed:', error);
     }
 }
 
-captureButton.addEventListener('click', function () {
-    if (!cameraReady) {
-        cameraStatus.textContent = 'Wait for the camera to be ready.';
-        return;
-    }
-
-    if (getSelectedOverlay() === null) {
-        cameraStatus.textContent = 'Select an overlay before taking a photo.';
-        return;
-    }
-
+function showPhoto(source, width, height) {
     const context = capturedPhoto.getContext('2d');
-
     if (context === null) {
-        cameraStatus.textContent = 'Your browser could not create the photo preview.';
-        return;
+        throw new Error('Your browser could not create the photo preview.');
     }
 
-    const scale = Math.min(1, 640 / camera.videoWidth, 640 / camera.videoHeight);
-    capturedPhoto.width = Math.max(1, Math.round(camera.videoWidth * scale));
-    capturedPhoto.height = Math.max(1, Math.round(camera.videoHeight * scale));
+    const scale = Math.min(1, 640 / width, 640 / height);
+    capturedPhoto.width = Math.max(1, Math.round(width * scale));
+    capturedPhoto.height = Math.max(1, Math.round(height * scale));
 
-    context.drawImage(
-        camera,
-        0,
-        0,
-        capturedPhoto.width,
-        capturedPhoto.height
-    );
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, capturedPhoto.width, capturedPhoto.height);
+    context.drawImage(source, 0, 0, capturedPhoto.width, capturedPhoto.height);
 
     stopCamera();
     camera.hidden = true;
@@ -210,10 +212,80 @@ captureButton.addEventListener('click', function () {
     photoActions.hidden = false;
     selectPreviewOverlay();
     retakeButton.focus();
+}
+
+captureButton.addEventListener('click', function () {
+    if (loadingPhoto || saving) {
+        return;
+    }
+    if (!cameraReady) {
+        cameraStatus.textContent = 'Wait for the camera to be ready.';
+        return;
+    }
+    if (getSelectedOverlay() === null) {
+        cameraStatus.textContent = 'Select an overlay before taking a photo.';
+        return;
+    }
+
+    try {
+        showPhoto(camera, camera.videoWidth, camera.videoHeight);
+    } catch (error) {
+        cameraStatus.textContent = error.message;
+    }
+});
+
+photoUpload.addEventListener('change', async function () {
+    const file = photoUpload.files[0];
+    if (!file || saving || loadingPhoto) {
+        return;
+    }
+
+    loadingPhoto = true;
+    updateButtons();
+    cameraStatus.textContent = 'Loading your photo...';
+    let url = null;
+    try {
+        if (file.size === 0 || file.size > 2 * 1024 * 1024) {
+            throw new Error('Choose a photo no larger than 2 MB.');
+        }
+
+        const header = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+        const jpeg = header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff;
+        const png = [137, 80, 78, 71, 13, 10, 26, 10].every(function (byte, index) {
+            return header[index] === byte;
+        });
+        if (!jpeg && !png) {
+            throw new Error('Choose a valid JPEG or PNG photo.');
+        }
+
+        url = URL.createObjectURL(file);
+        const image = new Image();
+        await new Promise(function (resolve, reject) {
+            image.onload = resolve;
+            image.onerror = function () {
+                reject(new Error('The photo could not be decoded. Choose a valid JPEG or PNG.'));
+            };
+            image.src = url;
+        });
+        if (!image.naturalWidth || !image.naturalHeight) {
+            throw new Error('The photo has invalid dimensions.');
+        }
+
+        showPhoto(image, image.naturalWidth, image.naturalHeight);
+    } catch (error) {
+        cameraStatus.textContent = error.message;
+    } finally {
+        if (url !== null) {
+            URL.revokeObjectURL(url);
+        }
+        photoUpload.value = '';
+        loadingPhoto = false;
+        updateButtons();
+    }
 });
 
 retakeButton.addEventListener('click', function () {
-    if (saving) {
+    if (saving || loadingPhoto) {
         return;
     }
 
@@ -228,7 +300,7 @@ retakeButton.addEventListener('click', function () {
 saveButton.addEventListener('click', async function () {
     const overlay = getSelectedOverlay();
     const placement = position === null ? null : { x: position.x, y: position.y };
-    if (saving || photoPreview.hidden || (overlay !== null && placement === null)) {
+    if (saving || loadingPhoto || photoPreview.hidden || (overlay !== null && placement === null)) {
         return;
     }
 
