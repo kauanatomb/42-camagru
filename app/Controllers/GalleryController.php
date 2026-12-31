@@ -21,6 +21,7 @@ class GalleryController
             return;
         }
 
+        $isLoggedIn = $this->currentUserId() !== null;
         View::render('home', [
             'title' => 'Gallery',
             'images' => Image::findPublicPage(
@@ -29,6 +30,7 @@ class GalleryController
             ),
             'currentPage' => $page,
             'pageCount' => $pageCount,
+            'isLoggedIn' => $isLoggedIn,
         ]);
     }
 
@@ -87,7 +89,13 @@ class GalleryController
             return;
         }
 
-        Like::create($userId, $imageId);
+        $likedValue = $_POST['liked'] ?? null;
+        if (!is_string($likedValue) || !in_array($likedValue, ['0', '1'], true)) {
+            $this->requestError(422, 'Choose whether to like or unlike the photo.');
+            return;
+        }
+
+        Like::setState($userId, $imageId, $likedValue === '1');
         header('Location: /image?id=' . rawurlencode((string) $imageId), true, 303);
     }
 
@@ -98,6 +106,7 @@ class GalleryController
             'title' => 'Gallery',
             'images' => [],
             'pageError' => 'That gallery page does not exist.',
+            'isLoggedIn' => $this->currentUserId() !== null,
         ]);
     }
 

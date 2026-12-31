@@ -28,7 +28,8 @@ class Image
     public static function findPublicPage(int $limit, int $offset): array
     {
         $stmt = Database::get()->prepare(
-            'SELECT images.id, images.filename, images.created_at, users.username
+            'SELECT images.id, images.filename, images.created_at, users.username,
+                    (SELECT COUNT(*) FROM likes WHERE likes.image_id = images.id) AS like_count
              FROM images
              INNER JOIN users ON users.id = images.user_id
              ORDER BY images.created_at DESC, images.id DESC

@@ -32,7 +32,8 @@
                     <form class="photo-like-form" method="post" action="/like">
                         <?= Csrf::field() ?>
                         <input type="hidden" name="image_id" value="<?= View::e((string) $image['id']) ?>">
-                        <button class="home-button" type="submit" aria-pressed="<?= $liked ? 'true' : 'false' ?>" <?= $liked ? 'disabled' : '' ?>><?= $liked ? 'Liked' : 'Like photo' ?></button>
+                        <input type="hidden" name="liked" value="<?= $liked ? '0' : '1' ?>">
+                        <button class="home-button" type="submit" aria-pressed="<?= $liked ? 'true' : 'false' ?>"><?= $liked ? 'Unlike photo' : 'Like photo' ?></button>
                     </form>
                 <?php endif; ?>
 

@@ -337,6 +337,16 @@ a:focus-visible, button:focus-visible {
 .gallery-card-details { padding: 14px 16px 16px; }
 .gallery-owner { margin: 0 0 3px; font-weight: 700; }
 .gallery-card time { color: var(--muted); font-size: 12px; }
+.gallery-like-count {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin: 10px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+}
+.gallery-like-count span { color: var(--accent); font-size: 16px; }
 .gallery-pagination {
     display: flex;
     justify-content: center;
@@ -402,7 +412,7 @@ a:focus-visible, button:focus-visible {
 }
 .photo-login-prompt a { font-weight: 700; }
 .photo-like-form .home-button { border: 0; font-family: inherit; cursor: pointer; }
-.photo-like-form .home-button:disabled { background: var(--accent-dark); cursor: default; }
+.photo-like-form .home-button[aria-pressed="true"] { background: var(--accent-dark); }
 .photo-comments { margin-top: 30px; }
 .photo-comments h2 { margin: 0 0 14px; font-size: 21px; }
 .photo-comments-empty { margin: 0; color: var(--muted); }

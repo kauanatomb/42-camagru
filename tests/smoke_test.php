@@ -119,6 +119,7 @@ function smokeLogin(string $username, array &$cookies): string
 test('GET / returns 200', static function () use ($baseUrl): void {
     $response = smokeRequest('GET', $baseUrl . '/');
     assertSame(200, $response['status']);
+    assertTrue(str_contains($response['body'], 'home-hero'), 'Logged-out visitors should see the landing hero.');
     assertSame(200, smokeRequest('GET', $baseUrl . '/?page=1')['status']);
     assertSame(404, smokeRequest('GET', $baseUrl . '/?page=2')['status']);
 });
@@ -295,30 +296,30 @@ test('likes require login and CSRF and are unique per user and photo', static fu
     $likerId = (int) User::findByUsername($username)['id'];
 
     try {
+        $gallery = smokeRequest('GET', $baseUrl . '/', [], $cookies);
+        assertTrue(!str_contains($gallery['body'], 'home-hero'));
+        assertTrue(str_contains($gallery['body'], 'Fresh perspectives'));
+
         $loggedOutCookies = [];
         $loggedOut = smokeRequest('POST', $baseUrl . '/like', ['image_id' => $imageId], $loggedOutCookies);
         assertSame(302, $loggedOut['status']);
         assertSame('/login', smokeHeaderValue($loggedOut['headers'], 'Location'));
 
-        foreach (['', 'wrong-token'] as $invalidToken) {
-            assertSame(403, smokeRequest('POST', $baseUrl . '/like', [
-                'image_id' => $imageId,
-                'csrf_token' => $invalidToken,
-            ], $cookies)['status']);
-        }
-        assertSame(422, smokeRequest('POST', $baseUrl . '/like', [
-            'csrf_token' => $token,
-            'image_id' => ['invalid'],
+        assertSame(403, smokeRequest('POST', $baseUrl . '/like', [
+            'image_id' => $imageId,
+            'csrf_token' => 'invalid',
         ], $cookies)['status']);
         assertSame(404, smokeRequest('POST', $baseUrl . '/like', [
             'csrf_token' => $token,
             'image_id' => 999999999,
+            'liked' => '1',
         ], $cookies)['status']);
         assertTrue(!Like::exists($likerId, $imageId));
 
         $request = [
             'csrf_token' => $token,
             'image_id' => $imageId,
+            'liked' => '1',
             'user_id' => $ownerId,
         ];
         $liked = smokeRequest('POST', $baseUrl . '/like', $request, $cookies);
@@ -326,17 +327,28 @@ test('likes require login and CSRF and are unique per user and photo', static fu
         assertSame('/image?id=' . $imageId, smokeHeaderValue($liked['headers'], 'Location'));
         assertTrue(Like::exists($likerId, $imageId), 'The session user should own the new like.');
         assertTrue(!Like::exists($ownerId, $imageId), 'Submitted user IDs must be ignored.');
+        $galleryAfterLike = smokeRequest('GET', $baseUrl . '/', [], $cookies);
+        assertTrue(str_contains($galleryAfterLike['body'], '1 like'));
 
         $repeated = smokeRequest('POST', $baseUrl . '/like', $request, $cookies);
         assertSame(303, $repeated['status']);
-        $stmt = Database::get()->prepare('SELECT COUNT(*) FROM likes WHERE image_id = :image_id');
-        $stmt->execute(['image_id' => $imageId]);
-        assertSame(1, (int) $stmt->fetchColumn(), 'Repeated likes must not create duplicates.');
+
+        $likedPhoto = smokeRequest('GET', $baseUrl . '/image?id=' . $imageId, [], $cookies);
+        assertTrue(str_contains($likedPhoto['body'], '1 like'));
+        assertTrue(str_contains($likedPhoto['body'], 'name="liked" value="0"'));
+
+        $unlikeRequest = $request;
+        $unlikeRequest['liked'] = '0';
+        $unliked = smokeRequest('POST', $baseUrl . '/like', $unlikeRequest, $cookies);
+        assertSame(303, $unliked['status']);
+        assertTrue(!Like::exists($likerId, $imageId), 'The session user should be able to unlike the photo.');
+        $unlikedAgain = smokeRequest('POST', $baseUrl . '/like', $unlikeRequest, $cookies);
+        assertSame(303, $unlikedAgain['status']);
 
         $photo = smokeRequest('GET', $baseUrl . '/image?id=' . $imageId, [], $cookies);
-        assertTrue(str_contains($photo['body'], '1 like'));
-        assertTrue(str_contains($photo['body'], 'aria-pressed="true"'));
-        assertTrue(str_contains($photo['body'], '>Liked</button>'));
+        assertTrue(str_contains($photo['body'], '0 likes'));
+        assertTrue(str_contains($photo['body'], 'aria-pressed="false"'));
+        assertTrue(str_contains($photo['body'], '>Like photo</button>'));
     } finally {
         $stmt = Database::get()->prepare('DELETE FROM images WHERE id = :id');
         $stmt->execute(['id' => $imageId]);

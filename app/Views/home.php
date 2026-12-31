@@ -1,3 +1,4 @@
+<?php if (!$isLoggedIn): ?>
 <section class="home-hero" aria-labelledby="home-title">
     <div class="home-intro">
         <p class="eyebrow"><span aria-hidden="true"></span> YOUR EVERYDAY, REMIXED</p>
@@ -20,6 +21,7 @@
         </div>
     </div>
 </section>
+<?php endif; ?>
 
 <section id="gallery" class="home-gallery" aria-labelledby="gallery-title">
     <div class="gallery-heading">
@@ -41,7 +43,7 @@
             <span class="empty-icon" aria-hidden="true"><span class="logo-icon"></span></span>
             <h3>No moments yet</h3>
             <p>The gallery is waiting for its first splash of color.</p>
-            <?php if (isset($_SESSION['user_id'])): ?>
+            <?php if ($isLoggedIn): ?>
                 <a href="/edit" class="home-button">Create <span aria-hidden="true">&rarr;</span></a>
             <?php else: ?>
                 <a href="/login" class="home-button">Log in to create <span aria-hidden="true">&rarr;</span></a>
@@ -64,6 +66,10 @@
                         <time datetime="<?= View::e($image['created_at']) ?>">
                             <?= View::e($image['created_at']) ?>
                         </time>
+                        <p class="gallery-like-count">
+                            <span aria-hidden="true">&hearts;</span>
+                            <?= View::e((string) $image['like_count']) ?> <?= (int) $image['like_count'] === 1 ? 'like' : 'likes' ?>
+                        </p>
                     </div>
                 </article>
             <?php endforeach; ?>
