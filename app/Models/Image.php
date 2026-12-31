@@ -20,14 +20,23 @@ class Image
         return $stmt->fetchAll();
     }
 
-    public static function findPublic(): array
+    public static function countPublic(): int
     {
-        $stmt = Database::get()->query(
+        return (int) Database::get()->query('SELECT COUNT(*) FROM images')->fetchColumn();
+    }
+
+    public static function findPublicPage(int $limit, int $offset): array
+    {
+        $stmt = Database::get()->prepare(
             'SELECT images.id, images.filename, images.created_at, users.username
              FROM images
              INNER JOIN users ON users.id = images.user_id
-             ORDER BY images.created_at DESC, images.id DESC'
+             ORDER BY images.created_at DESC, images.id DESC
+             LIMIT :limit OFFSET :offset'
         );
+        $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $stmt->execute();
         return $stmt->fetchAll();
     }
 

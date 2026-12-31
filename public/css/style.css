@@ -335,6 +335,26 @@ a:focus-visible, button:focus-visible {
 .gallery-card-details { padding: 14px 16px 16px; }
 .gallery-owner { margin: 0 0 3px; font-weight: 700; }
 .gallery-card time { color: var(--muted); font-size: 12px; }
+.gallery-pagination {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 18px;
+    margin-top: 28px;
+    color: var(--muted);
+    font-size: 14px;
+}
+.gallery-pagination a {
+    padding: 8px 14px;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    background: var(--surface);
+    font-weight: 700;
+}
+.gallery-pagination a:hover {
+    background: #f0eaff;
+    text-decoration: none;
+}
 
 @media (max-width: 900px) {
     .welcome h1 { font-size: 40px; }

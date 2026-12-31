@@ -30,7 +30,13 @@
         <p>A place for everyone's moments.</p>
     </div>
 
-    <?php if ($images === []): ?>
+    <?php if (isset($pageError)): ?>
+        <div class="gallery-empty">
+            <h3>Page not found</h3>
+            <p><?= View::e($pageError) ?></p>
+            <a href="/" class="home-button">Back to the gallery <span aria-hidden="true">&rarr;</span></a>
+        </div>
+    <?php elseif ($images === []): ?>
         <div class="gallery-empty">
             <span class="empty-icon" aria-hidden="true"><span class="logo-icon"></span></span>
             <h3>No moments yet</h3>
@@ -58,5 +64,16 @@
                 </article>
             <?php endforeach; ?>
         </div>
+        <?php if ($pageCount > 1): ?>
+            <nav class="gallery-pagination" aria-label="Gallery pages">
+                <?php if ($currentPage > 1): ?>
+                    <a href="/?page=<?= $currentPage - 1 ?>">Previous</a>
+                <?php endif; ?>
+                <span>Page <?= View::e((string) $currentPage) ?> of <?= View::e((string) $pageCount) ?></span>
+                <?php if ($currentPage < $pageCount): ?>
+                    <a href="/?page=<?= $currentPage + 1 ?>">Next</a>
+                <?php endif; ?>
+            </nav>
+        <?php endif; ?>
     <?php endif; ?>
 </section>

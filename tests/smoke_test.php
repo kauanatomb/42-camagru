@@ -119,6 +119,8 @@ function smokeLogin(string $username, array &$cookies): string
 test('GET / returns 200', static function () use ($baseUrl): void {
     $response = smokeRequest('GET', $baseUrl . '/');
     assertSame(200, $response['status']);
+    assertSame(200, smokeRequest('GET', $baseUrl . '/?page=1')['status']);
+    assertSame(404, smokeRequest('GET', $baseUrl . '/?page=2')['status']);
 });
 
 test('public gallery shows newest photos from every user when logged out', static function () use ($baseUrl): void {
@@ -162,6 +164,60 @@ test('public gallery shows newest photos from every user when logged out', stati
             $stmt = Database::get()->prepare('DELETE FROM users WHERE id = :id');
             $stmt->execute(['id' => $userId]);
         }
+    }
+});
+
+test('public gallery paginates without missing or repeating photos', static function () use ($baseUrl): void {
+    $suffix = bin2hex(random_bytes(6));
+    $userId = User::create(
+        'gallery-pages-' . $suffix . '@example.com',
+        'gallery_pages_' . $suffix,
+        password_hash('GalleryTestPassword1', PASSWORD_DEFAULT),
+        'gallery-pages-verification-' . $suffix
+    );
+    $imageIds = [];
+    try {
+        $stmt = Database::get()->prepare('UPDATE images SET created_at = :created_at WHERE id = :id');
+        for ($index = 0; $index < 7; $index++) {
+            $imageId = Image::create($userId, 'gallery-page-' . $index . '-' . $suffix . '.png');
+            $imageIds[] = $imageId;
+            $stmt->execute([
+                'created_at' => sprintf('2025-01-%02d 10:00:00', $index + 1),
+                'id' => $imageId,
+            ]);
+        }
+
+        $firstPage = smokeRequest('GET', $baseUrl . '/?page=1');
+        $secondPage = smokeRequest('GET', $baseUrl . '/?page=2');
+        assertSame(200, $firstPage['status']);
+        assertSame(200, $secondPage['status']);
+        assertTrue(str_contains($firstPage['body'], 'Page 1 of 2'));
+        assertTrue(str_contains($firstPage['body'], 'href="/?page=2">Next</a>'));
+        assertTrue(str_contains($secondPage['body'], 'Page 2 of 2'));
+        assertTrue(str_contains($secondPage['body'], 'href="/?page=1">Previous</a>'));
+
+        foreach (range(0, 6) as $index) {
+            $filename = 'gallery-page-' . $index . '-' . $suffix . '.png';
+            $totalOccurrences = substr_count($firstPage['body'], $filename)
+                + substr_count($secondPage['body'], $filename);
+            assertSame(1, $totalOccurrences, 'Every gallery photo must appear on exactly one page.');
+            assertSame(
+                $index >= 2 ? 1 : 0,
+                substr_count($firstPage['body'], $filename),
+                'The first page must show only the five newest photos.'
+            );
+        }
+
+        foreach (['page=3', 'page=0', 'page=invalid', 'page%5B%5D=1'] as $query) {
+            assertSame(404, smokeRequest('GET', $baseUrl . '/?' . $query)['status']);
+        }
+    } finally {
+        foreach ($imageIds as $imageId) {
+            $stmt = Database::get()->prepare('DELETE FROM images WHERE id = :id');
+            $stmt->execute(['id' => $imageId]);
+        }
+        $stmt = Database::get()->prepare('DELETE FROM users WHERE id = :id');
+        $stmt->execute(['id' => $userId]);
     }
 });
 
