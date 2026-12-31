@@ -121,6 +121,50 @@ test('GET / returns 200', static function () use ($baseUrl): void {
     assertSame(200, $response['status']);
 });
 
+test('public gallery shows newest photos from every user when logged out', static function () use ($baseUrl): void {
+    $suffix = bin2hex(random_bytes(6));
+    $ownerNames = ['gallery_owner_a_' . $suffix, 'gallery_<script>_' . $suffix];
+    $userIds = [];
+    $imageIds = [];
+    try {
+        foreach ($ownerNames as $index => $username) {
+            $userIds[] = User::create(
+                'gallery-owner-' . $index . '-' . $suffix . '@example.com',
+                $username,
+                password_hash('GalleryTestPassword1', PASSWORD_DEFAULT),
+                'gallery-verification-' . $suffix
+            );
+        }
+
+        $olderImage = Image::create($userIds[0], 'gallery-older-' . $suffix . '.png');
+        $newerImage = Image::create($userIds[1], 'gallery-newer-' . $suffix . '.png');
+        $imageIds = [$olderImage, $newerImage];
+        $stmt = Database::get()->prepare('UPDATE images SET created_at = :created_at WHERE id = :id');
+        $stmt->execute(['created_at' => '2025-01-01 10:00:00', 'id' => $olderImage]);
+        $stmt->execute(['created_at' => '2025-01-02 10:00:00', 'id' => $newerImage]);
+
+        $response = smokeRequest('GET', $baseUrl . '/');
+        assertSame(200, $response['status']);
+        $olderPosition = strpos($response['body'], 'gallery-older-' . $suffix . '.png');
+        $newerPosition = strpos($response['body'], 'gallery-newer-' . $suffix . '.png');
+        assertTrue($olderPosition !== false && $newerPosition !== false, 'Logged-out visitors must see photos from all users.');
+        assertTrue($newerPosition < $olderPosition, 'Newest photos must appear first.');
+        assertTrue(str_contains($response['body'], htmlspecialchars($ownerNames[0], ENT_QUOTES, 'UTF-8')));
+        assertTrue(str_contains($response['body'], htmlspecialchars($ownerNames[1], ENT_QUOTES, 'UTF-8')));
+        assertTrue(str_contains($response['body'], '&lt;script&gt;'), 'Owner names must be escaped.');
+        assertTrue(str_contains($response['body'], '2025-01-02 10:00:00'));
+    } finally {
+        foreach ($imageIds as $imageId) {
+            $stmt = Database::get()->prepare('DELETE FROM images WHERE id = :id');
+            $stmt->execute(['id' => $imageId]);
+        }
+        foreach ($userIds as $userId) {
+            $stmt = Database::get()->prepare('DELETE FROM users WHERE id = :id');
+            $stmt->execute(['id' => $userId]);
+        }
+    }
+});
+
 test('GET /profile redirects logged-out visitors to login', static function () use ($baseUrl): void {
     $response = smokeRequest('GET', $baseUrl . '/profile');
     $location = smokeHeaderValue($response['headers'], 'Location');

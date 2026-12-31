@@ -20,6 +20,17 @@ class Image
         return $stmt->fetchAll();
     }
 
+    public static function findPublic(): array
+    {
+        $stmt = Database::get()->query(
+            'SELECT images.id, images.filename, images.created_at, users.username
+             FROM images
+             INNER JOIN users ON users.id = images.user_id
+             ORDER BY images.created_at DESC, images.id DESC'
+        );
+        return $stmt->fetchAll();
+    }
+
     public static function findOwned(int $id, int $userId): ?array
     {
         $stmt = Database::get()->prepare(

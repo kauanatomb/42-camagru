@@ -30,15 +30,33 @@
         <p>A place for everyone's moments.</p>
     </div>
 
-    <div class="gallery-empty">
-        <span class="empty-icon" aria-hidden="true"><span class="logo-icon"></span></span>
-        <h3>No moments yet</h3>
-        <p>The gallery is waiting for its first splash of color.</p>
-        <?php if (isset($_SESSION['user_id'])): ?>
-            <a href="/edit" class="home-button">Create <span aria-hidden="true">&rarr;</span></a>
-        <?php else: ?>
-            <a href="/login" class="home-button">Log in to create <span aria-hidden="true">&rarr;</span></a>
-        <?php endif; ?>
-        <p class="gallery-status">The public gallery is still in progress.</p>
-    </div>
+    <?php if ($images === []): ?>
+        <div class="gallery-empty">
+            <span class="empty-icon" aria-hidden="true"><span class="logo-icon"></span></span>
+            <h3>No moments yet</h3>
+            <p>The gallery is waiting for its first splash of color.</p>
+            <?php if (isset($_SESSION['user_id'])): ?>
+                <a href="/edit" class="home-button">Create <span aria-hidden="true">&rarr;</span></a>
+            <?php else: ?>
+                <a href="/login" class="home-button">Log in to create <span aria-hidden="true">&rarr;</span></a>
+            <?php endif; ?>
+        </div>
+    <?php else: ?>
+        <div class="gallery-grid">
+            <?php foreach ($images as $image): ?>
+                <article class="gallery-card">
+                    <img class="gallery-photo"
+                         src="/uploads/<?= rawurlencode($image['filename']) ?>"
+                         alt="Photo by <?= View::e($image['username']) ?>"
+                         loading="lazy">
+                    <div class="gallery-card-details">
+                        <p class="gallery-owner"><?= View::e($image['username']) ?></p>
+                        <time datetime="<?= View::e($image['created_at']) ?>">
+                            <?= View::e($image['created_at']) ?>
+                        </time>
+                    </div>
+                </article>
+            <?php endforeach; ?>
+        </div>
+    <?php endif; ?>
 </section>
