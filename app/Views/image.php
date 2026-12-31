@@ -18,23 +18,33 @@
                         <p class="eyebrow">A COMMUNITY MOMENT</p>
                         <h1 id="photo-title">Photo by <?= View::e($image['username']) ?></h1>
                         <time datetime="<?= View::e($image['created_at']) ?>">
-                            <?= View::e($image['created_at']) ?>
+                            <?= View::e(View::formatDate($image['created_at'])) ?>
                         </time>
                     </div>
-                    <p class="photo-like-count"><?= View::e((string) $image['like_count']) ?> <?= (int) $image['like_count'] === 1 ? 'like' : 'likes' ?></p>
+                    <div class="photo-like-summary">
+                        <?php if (!$isLoggedIn): ?>
+                            <span class="heart-icon" aria-hidden="true">&hearts;</span>
+                        <?php else: ?>
+                            <form class="photo-like-form" method="post" action="/like">
+                                <?= Csrf::field() ?>
+                                <input type="hidden" name="image_id" value="<?= View::e((string) $image['id']) ?>">
+                                <input type="hidden" name="liked" value="<?= $liked ? '0' : '1' ?>">
+                                <button class="photo-like-button" type="submit"
+                                        aria-label="<?= $liked ? 'Unlike photo' : 'Like photo' ?>"
+                                        title="<?= $liked ? 'Unlike photo' : 'Like photo' ?>"
+                                        aria-pressed="<?= $liked ? 'true' : 'false' ?>">
+                                    <span class="heart-icon" aria-hidden="true"><?= $liked ? '&hearts;' : '&#9825;' ?></span>
+                                </button>
+                            </form>
+                        <?php endif; ?>
+                        <p class="photo-like-count"><?= View::e((string) $image['like_count']) ?> <?= (int) $image['like_count'] === 1 ? 'like' : 'likes' ?></p>
+                    </div>
                 </header>
 
                 <?php if (!$isLoggedIn): ?>
                     <p class="photo-login-prompt">
                         <a href="/login">Log in</a> to like or comment on this photo.
                     </p>
-                <?php else: ?>
-                    <form class="photo-like-form" method="post" action="/like">
-                        <?= Csrf::field() ?>
-                        <input type="hidden" name="image_id" value="<?= View::e((string) $image['id']) ?>">
-                        <input type="hidden" name="liked" value="<?= $liked ? '0' : '1' ?>">
-                        <button class="home-button" type="submit" aria-pressed="<?= $liked ? 'true' : 'false' ?>"><?= $liked ? 'Unlike photo' : 'Like photo' ?></button>
-                    </form>
                 <?php endif; ?>
 
                 <section class="photo-comments" aria-labelledby="comments-title">
@@ -61,7 +71,7 @@
                                     <div class="photo-comment-heading">
                                         <strong><?= View::e($comment['username']) ?></strong>
                                         <time datetime="<?= View::e($comment['created_at']) ?>">
-                                            <?= View::e($comment['created_at']) ?>
+                                            <?= View::e(View::formatDate($comment['created_at'])) ?>
                                         </time>
                                     </div>
                                     <p><?= nl2br(View::e($comment['content'])) ?></p>

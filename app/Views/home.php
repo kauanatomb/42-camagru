@@ -64,7 +64,7 @@
                     <div class="gallery-card-details">
                         <p class="gallery-owner"><?= View::e($image['username']) ?></p>
                         <time datetime="<?= View::e($image['created_at']) ?>">
-                            <?= View::e($image['created_at']) ?>
+                            <?= View::e(View::formatDate($image['created_at'])) ?>
                         </time>
                         <p class="gallery-like-count">
                             <span aria-hidden="true">&hearts;</span>

@@ -120,6 +120,7 @@ test('GET / returns 200', static function () use ($baseUrl): void {
     $response = smokeRequest('GET', $baseUrl . '/');
     assertSame(200, $response['status']);
     assertTrue(str_contains($response['body'], 'home-hero'), 'Logged-out visitors should see the landing hero.');
+    assertTrue(str_contains($response['body'], 'href="/images/favicon.svg"'));
     assertSame(200, smokeRequest('GET', $baseUrl . '/?page=1')['status']);
     assertSame(404, smokeRequest('GET', $baseUrl . '/?page=2')['status']);
 });
@@ -260,8 +261,10 @@ test('public photo pages show details safely and reject missing photos', static 
         assertTrue(str_contains($photo['body'], 'src="/uploads/photo-detail-' . $suffix . '.png"'));
         assertTrue(str_contains($photo['body'], 'Photo by photo_owner_' . $suffix));
         assertTrue(str_contains($photo['body'], '2025-02-03 12:34:56'));
+        assertTrue(str_contains($photo['body'], 'Feb 3, 2025 at 12:34 PM UTC'));
         assertTrue(str_contains($photo['body'], '1 like'));
         assertTrue(str_contains($photo['body'], 'Nice &lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;'));
+        assertTrue(str_contains($photo['body'], 'Feb 3, 2025 at 12:35 PM UTC'));
         assertTrue(!str_contains($photo['body'], '<script>'));
         assertTrue(str_contains($photo['body'], 'href="/login">Log in</a>'));
         assertTrue(!str_contains($photo['body'], 'action="/like"'));
@@ -336,6 +339,7 @@ test('likes require login and CSRF and are unique per user and photo', static fu
         $likedPhoto = smokeRequest('GET', $baseUrl . '/image?id=' . $imageId, [], $cookies);
         assertTrue(str_contains($likedPhoto['body'], '1 like'));
         assertTrue(str_contains($likedPhoto['body'], 'name="liked" value="0"'));
+        assertTrue(str_contains($likedPhoto['body'], 'aria-label="Unlike photo"'));
 
         $unlikeRequest = $request;
         $unlikeRequest['liked'] = '0';
@@ -348,7 +352,7 @@ test('likes require login and CSRF and are unique per user and photo', static fu
         $photo = smokeRequest('GET', $baseUrl . '/image?id=' . $imageId, [], $cookies);
         assertTrue(str_contains($photo['body'], '0 likes'));
         assertTrue(str_contains($photo['body'], 'aria-pressed="false"'));
-        assertTrue(str_contains($photo['body'], '>Like photo</button>'));
+        assertTrue(str_contains($photo['body'], 'aria-label="Like photo"'));
     } finally {
         $stmt = Database::get()->prepare('DELETE FROM images WHERE id = :id');
         $stmt->execute(['id' => $imageId]);
