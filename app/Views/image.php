@@ -24,10 +24,16 @@
                     <p class="photo-like-count"><?= View::e((string) $image['like_count']) ?> <?= (int) $image['like_count'] === 1 ? 'like' : 'likes' ?></p>
                 </header>
 
-                <?php if (!isset($_SESSION['user_id'])): ?>
+                <?php if (!$isLoggedIn): ?>
                     <p class="photo-login-prompt">
                         <a href="/login">Log in</a> to like or comment on this photo.
                     </p>
+                <?php else: ?>
+                    <form class="photo-like-form" method="post" action="/like">
+                        <?= Csrf::field() ?>
+                        <input type="hidden" name="image_id" value="<?= View::e((string) $image['id']) ?>">
+                        <button class="home-button" type="submit" aria-pressed="<?= $liked ? 'true' : 'false' ?>" <?= $liked ? 'disabled' : '' ?>><?= $liked ? 'Liked' : 'Like photo' ?></button>
+                    </form>
                 <?php endif; ?>
 
                 <section class="photo-comments" aria-labelledby="comments-title">

@@ -49,11 +49,46 @@ class GalleryController
             return;
         }
 
+        $userId = $this->currentUserId();
         View::render('image', [
             'title' => 'Photo',
             'image' => $image,
             'comments' => Image::findPublicComments($id),
+            'isLoggedIn' => $userId !== null,
+            'liked' => $userId !== null && Like::exists($userId, $id),
         ]);
+    }
+
+    public function storeLike(): void
+    {
+        $userId = $this->currentUserId();
+        if ($userId === null) {
+            header('Location: /login');
+            return;
+        }
+
+        $token = $_POST['csrf_token'] ?? null;
+        if (!is_string($token) || !Csrf::verify($token)) {
+            $this->requestError(403, 'Invalid request. Reload the page and try again.');
+            return;
+        }
+
+        $imageIdValue = $_POST['image_id'] ?? null;
+        $imageId = is_string($imageIdValue)
+            ? filter_var($imageIdValue, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
+            : false;
+        if ($imageId === false) {
+            $this->requestError(422, 'Choose a valid photo.');
+            return;
+        }
+
+        if (Image::findPublicById($imageId) === null) {
+            $this->requestError(404, 'Photo not found.');
+            return;
+        }
+
+        Like::create($userId, $imageId);
+        header('Location: /image?id=' . rawurlencode((string) $imageId), true, 303);
     }
 
     private function renderPageNotFound(): void
@@ -74,5 +109,18 @@ class GalleryController
             'image' => null,
             'comments' => [],
         ]);
+    }
+
+    private function currentUserId(): ?int
+    {
+        $userId = $_SESSION['user_id'] ?? null;
+        return is_int($userId) && User::findById($userId) !== null ? $userId : null;
+    }
+
+    private function requestError(int $status, string $message): void
+    {
+        http_response_code($status);
+        header('Content-Type: text/plain; charset=UTF-8');
+        echo $message;
     }
 }

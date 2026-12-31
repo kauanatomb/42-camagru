@@ -280,6 +280,73 @@ test('public photo pages show details safely and reject missing photos', static 
     }
 });
 
+test('likes require login and CSRF and are unique per user and photo', static function () use ($baseUrl): void {
+    $suffix = bin2hex(random_bytes(6));
+    $ownerId = User::create(
+        'like-owner-' . $suffix . '@example.com',
+        'like_owner_' . $suffix,
+        password_hash('GalleryTestPassword1', PASSWORD_DEFAULT),
+        'like-owner-verification-' . $suffix
+    );
+    $imageId = Image::create($ownerId, 'like-photo-' . $suffix . '.png');
+    $cookies = [];
+    $username = 'liker_' . $suffix;
+    $token = smokeLogin($username, $cookies);
+    $likerId = (int) User::findByUsername($username)['id'];
+
+    try {
+        $loggedOutCookies = [];
+        $loggedOut = smokeRequest('POST', $baseUrl . '/like', ['image_id' => $imageId], $loggedOutCookies);
+        assertSame(302, $loggedOut['status']);
+        assertSame('/login', smokeHeaderValue($loggedOut['headers'], 'Location'));
+
+        foreach (['', 'wrong-token'] as $invalidToken) {
+            assertSame(403, smokeRequest('POST', $baseUrl . '/like', [
+                'image_id' => $imageId,
+                'csrf_token' => $invalidToken,
+            ], $cookies)['status']);
+        }
+        assertSame(422, smokeRequest('POST', $baseUrl . '/like', [
+            'csrf_token' => $token,
+            'image_id' => ['invalid'],
+        ], $cookies)['status']);
+        assertSame(404, smokeRequest('POST', $baseUrl . '/like', [
+            'csrf_token' => $token,
+            'image_id' => 999999999,
+        ], $cookies)['status']);
+        assertTrue(!Like::exists($likerId, $imageId));
+
+        $request = [
+            'csrf_token' => $token,
+            'image_id' => $imageId,
+            'user_id' => $ownerId,
+        ];
+        $liked = smokeRequest('POST', $baseUrl . '/like', $request, $cookies);
+        assertSame(303, $liked['status']);
+        assertSame('/image?id=' . $imageId, smokeHeaderValue($liked['headers'], 'Location'));
+        assertTrue(Like::exists($likerId, $imageId), 'The session user should own the new like.');
+        assertTrue(!Like::exists($ownerId, $imageId), 'Submitted user IDs must be ignored.');
+
+        $repeated = smokeRequest('POST', $baseUrl . '/like', $request, $cookies);
+        assertSame(303, $repeated['status']);
+        $stmt = Database::get()->prepare('SELECT COUNT(*) FROM likes WHERE image_id = :image_id');
+        $stmt->execute(['image_id' => $imageId]);
+        assertSame(1, (int) $stmt->fetchColumn(), 'Repeated likes must not create duplicates.');
+
+        $photo = smokeRequest('GET', $baseUrl . '/image?id=' . $imageId, [], $cookies);
+        assertTrue(str_contains($photo['body'], '1 like'));
+        assertTrue(str_contains($photo['body'], 'aria-pressed="true"'));
+        assertTrue(str_contains($photo['body'], '>Liked</button>'));
+    } finally {
+        $stmt = Database::get()->prepare('DELETE FROM images WHERE id = :id');
+        $stmt->execute(['id' => $imageId]);
+        foreach ([$ownerId, $likerId] as $userId) {
+            $stmt = Database::get()->prepare('DELETE FROM users WHERE id = :id');
+            $stmt->execute(['id' => $userId]);
+        }
+    }
+});
+
 test('GET /profile redirects logged-out visitors to login', static function () use ($baseUrl): void {
     $response = smokeRequest('GET', $baseUrl . '/profile');
     $location = smokeHeaderValue($response['headers'], 'Location');

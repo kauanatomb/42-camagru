@@ -23,6 +23,7 @@ require __DIR__ . '/../app/Core/Database.php';
 require __DIR__ . '/../app/Core/Validator.php';
 require __DIR__ . '/../app/Models/User.php';
 require __DIR__ . '/../app/Models/Image.php';
+require __DIR__ . '/../app/Models/Like.php';
 
 $schemaPath = __DIR__ . '/../database/schema.sql';
 $schema = file_get_contents($schemaPath);

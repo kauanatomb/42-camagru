@@ -9,6 +9,7 @@ require __DIR__ . '/../app/config.php';
 require __DIR__ . '/../app/Core/Database.php';
 require __DIR__ . '/../app/Models/User.php';
 require __DIR__ . '/../app/Models/Image.php';
+require __DIR__ . '/../app/Models/Like.php';
 require __DIR__ . '/../app/Core/Mailer.php';
 require __DIR__ . '/../app/Controllers/GalleryController.php';
 require __DIR__ . '/../app/Controllers/ProfileController.php';
@@ -24,6 +25,7 @@ $editingController = new EditingController();
 
 $router->add('GET', '/', [$galleryController, 'index']);
 $router->add('GET', '/image', [$galleryController, 'show']);
+$router->add('POST', '/like', [$galleryController, 'storeLike']);
 
 $router->add('GET', '/signup', [$authController, 'showSignup']);
 $router->add('POST', '/signup', [$authController, 'signup']);
