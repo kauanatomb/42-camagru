@@ -221,6 +221,65 @@ test('public gallery paginates without missing or repeating photos', static func
     }
 });
 
+test('public photo pages show details safely and reject missing photos', static function () use ($baseUrl): void {
+    $suffix = bin2hex(random_bytes(6));
+    $ownerId = User::create(
+        'photo-owner-' . $suffix . '@example.com',
+        'photo_owner_' . $suffix,
+        password_hash('GalleryTestPassword1', PASSWORD_DEFAULT),
+        'photo-owner-verification-' . $suffix
+    );
+    $commenterId = User::create(
+        'photo-commenter-' . $suffix . '@example.com',
+        'photo_commenter_' . $suffix,
+        password_hash('GalleryTestPassword1', PASSWORD_DEFAULT),
+        'photo-commenter-verification-' . $suffix
+    );
+    $imageId = Image::create($ownerId, 'photo-detail-' . $suffix . '.png');
+    try {
+        $stmt = Database::get()->prepare('UPDATE images SET created_at = :created_at WHERE id = :id');
+        $stmt->execute(['created_at' => '2025-02-03 12:34:56', 'id' => $imageId]);
+        $stmt = Database::get()->prepare('INSERT INTO likes (user_id, image_id) VALUES (:user_id, :image_id)');
+        $stmt->execute(['user_id' => $commenterId, 'image_id' => $imageId]);
+        $stmt = Database::get()->prepare(
+            'INSERT INTO comments (user_id, image_id, content, created_at)
+             VALUES (:user_id, :image_id, :content, :created_at)'
+        );
+        $stmt->execute([
+            'user_id' => $commenterId,
+            'image_id' => $imageId,
+            'content' => 'Nice <script>alert("x")</script>',
+            'created_at' => '2025-02-03 12:35:00',
+        ]);
+
+        $gallery = smokeRequest('GET', $baseUrl . '/');
+        assertTrue(str_contains($gallery['body'], 'href="/image?id=' . $imageId . '"'));
+        $photo = smokeRequest('GET', $baseUrl . '/image?id=' . $imageId);
+        assertSame(200, $photo['status']);
+        assertTrue(str_contains($photo['body'], 'src="/uploads/photo-detail-' . $suffix . '.png"'));
+        assertTrue(str_contains($photo['body'], 'Photo by photo_owner_' . $suffix));
+        assertTrue(str_contains($photo['body'], '2025-02-03 12:34:56'));
+        assertTrue(str_contains($photo['body'], '1 like'));
+        assertTrue(str_contains($photo['body'], 'Nice &lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;'));
+        assertTrue(!str_contains($photo['body'], '<script>'));
+        assertTrue(str_contains($photo['body'], 'href="/login">Log in</a>'));
+        assertTrue(!str_contains($photo['body'], 'action="/like"'));
+        assertTrue(!str_contains($photo['body'], 'action="/comment"'));
+
+        foreach (['', 'id=0', 'id=invalid', 'id%5B%5D=1', 'id=999999999'] as $query) {
+            $url = $query === '' ? $baseUrl . '/image' : $baseUrl . '/image?' . $query;
+            assertSame(404, smokeRequest('GET', $url)['status']);
+        }
+    } finally {
+        $stmt = Database::get()->prepare('DELETE FROM images WHERE id = :id');
+        $stmt->execute(['id' => $imageId]);
+        foreach ([$ownerId, $commenterId] as $userId) {
+            $stmt = Database::get()->prepare('DELETE FROM users WHERE id = :id');
+            $stmt->execute(['id' => $userId]);
+        }
+    }
+});
+
 test('GET /profile redirects logged-out visitors to login', static function () use ($baseUrl): void {
     $response = smokeRequest('GET', $baseUrl . '/profile');
     $location = smokeHeaderValue($response['headers'], 'Location');

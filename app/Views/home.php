@@ -51,10 +51,14 @@
         <div class="gallery-grid">
             <?php foreach ($images as $image): ?>
                 <article class="gallery-card">
-                    <img class="gallery-photo"
-                         src="/uploads/<?= rawurlencode($image['filename']) ?>"
-                         alt="Photo by <?= View::e($image['username']) ?>"
-                         loading="lazy">
+                    <a class="gallery-photo-link"
+                       href="/image?id=<?= rawurlencode((string) $image['id']) ?>"
+                       aria-label="View photo by <?= View::e($image['username']) ?>">
+                        <img class="gallery-photo"
+                             src="/uploads/<?= rawurlencode($image['filename']) ?>"
+                             alt="Photo by <?= View::e($image['username']) ?>"
+                             loading="lazy">
+                    </a>
                     <div class="gallery-card-details">
                         <p class="gallery-owner"><?= View::e($image['username']) ?></p>
                         <time datetime="<?= View::e($image['created_at']) ?>">

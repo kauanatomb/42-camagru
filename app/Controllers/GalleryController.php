@@ -32,6 +32,30 @@ class GalleryController
         ]);
     }
 
+    public function show(): void
+    {
+        $idValue = $_GET['id'] ?? null;
+        $id = is_string($idValue)
+            ? filter_var($idValue, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
+            : false;
+        if ($id === false) {
+            $this->renderImageNotFound();
+            return;
+        }
+
+        $image = Image::findPublicById($id);
+        if ($image === null) {
+            $this->renderImageNotFound();
+            return;
+        }
+
+        View::render('image', [
+            'title' => 'Photo',
+            'image' => $image,
+            'comments' => Image::findPublicComments($id),
+        ]);
+    }
+
     private function renderPageNotFound(): void
     {
         http_response_code(404);
@@ -39,6 +63,16 @@ class GalleryController
             'title' => 'Gallery',
             'images' => [],
             'pageError' => 'That gallery page does not exist.',
+        ]);
+    }
+
+    private function renderImageNotFound(): void
+    {
+        http_response_code(404);
+        View::render('image', [
+            'title' => 'Photo not found',
+            'image' => null,
+            'comments' => [],
         ]);
     }
 }

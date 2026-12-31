@@ -23,6 +23,7 @@ $profileController = new ProfileController();
 $editingController = new EditingController();
 
 $router->add('GET', '/', [$galleryController, 'index']);
+$router->add('GET', '/image', [$galleryController, 'show']);
 
 $router->add('GET', '/signup', [$authController, 'showSignup']);
 $router->add('POST', '/signup', [$authController, 'signup']);
