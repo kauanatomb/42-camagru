@@ -39,6 +39,19 @@
 
                 <section class="photo-comments" aria-labelledby="comments-title">
                     <h2 id="comments-title">Comments</h2>
+                    <?php if ($isLoggedIn): ?>
+                        <form class="photo-comment-form" method="post" action="/comment">
+                            <?= Csrf::field() ?>
+                            <input type="hidden" name="image_id" value="<?= View::e((string) $image['id']) ?>">
+                            <?php if (!empty($commentError)): ?>
+                                <p class="form-error" role="alert"><?= View::e($commentError) ?></p>
+                            <?php endif; ?>
+                            <label for="comment-content">Add a comment</label>
+                            <textarea id="comment-content" name="content" maxlength="<?= View::e((string) $commentMaxLength) ?>"
+                                      rows="3" required><?= View::e($commentDraft ?? '') ?></textarea>
+                            <button class="home-button" type="submit">Post comment</button>
+                        </form>
+                    <?php endif; ?>
                     <?php if ($comments === []): ?>
                         <p class="photo-comments-empty">No comments yet.</p>
                     <?php else: ?>

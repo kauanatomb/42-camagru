@@ -55,19 +55,6 @@ class Image
         return $image ?: null;
     }
 
-    public static function findPublicComments(int $imageId): array
-    {
-        $stmt = Database::get()->prepare(
-            'SELECT comments.content, comments.created_at, users.username
-             FROM comments
-             INNER JOIN users ON users.id = comments.user_id
-             WHERE comments.image_id = :image_id
-             ORDER BY comments.created_at ASC, comments.id ASC'
-        );
-        $stmt->execute(['image_id' => $imageId]);
-        return $stmt->fetchAll();
-    }
-
     public static function findOwned(int $id, int $userId): ?array
     {
         $stmt = Database::get()->prepare(

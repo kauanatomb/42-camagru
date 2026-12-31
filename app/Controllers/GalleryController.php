@@ -51,14 +51,7 @@ class GalleryController
             return;
         }
 
-        $userId = $this->currentUserId();
-        View::render('image', [
-            'title' => 'Photo',
-            'image' => $image,
-            'comments' => Image::findPublicComments($id),
-            'isLoggedIn' => $userId !== null,
-            'liked' => $userId !== null && Like::exists($userId, $id),
-        ]);
+        $this->renderPhoto($image, $id);
     }
 
     public function storeLike(): void
@@ -99,6 +92,66 @@ class GalleryController
         header('Location: /image?id=' . rawurlencode((string) $imageId), true, 303);
     }
 
+    public function storeComment(): void
+    {
+        $userId = $this->currentUserId();
+        if ($userId === null) {
+            header('Location: /login');
+            return;
+        }
+
+        $token = $_POST['csrf_token'] ?? null;
+        if (!is_string($token) || !Csrf::verify($token)) {
+            $this->requestError(403, 'Invalid request. Reload the page and try again.');
+            return;
+        }
+
+        $imageIdValue = $_POST['image_id'] ?? null;
+        $imageId = is_string($imageIdValue)
+            ? filter_var($imageIdValue, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
+            : false;
+        if ($imageId === false) {
+            $this->requestError(422, 'Choose a valid photo.');
+            return;
+        }
+
+        $image = Image::findPublicById($imageId);
+        if ($image === null) {
+            $this->requestError(404, 'Photo not found.');
+            return;
+        }
+
+        $content = $_POST['content'] ?? null;
+        if (!is_string($content)) {
+            $this->renderCommentError($image, $imageId, 'Enter a comment.', '');
+            return;
+        }
+
+        $content = trim($content);
+        if ($content === '' || preg_match('/\A[\s\p{Z}]*\z/u', $content) === 1) {
+            $this->renderCommentError($image, $imageId, 'Enter a comment.', $content);
+            return;
+        }
+
+        $length = preg_match_all('/./us', $content);
+        if ($length === false) {
+            $this->renderCommentError($image, $imageId, 'Use valid UTF-8 text.', $content);
+            return;
+        }
+        if ($length > Comment::MAX_LENGTH) {
+            $this->renderCommentError(
+                $image,
+                $imageId,
+                'Comments must be no longer than ' . Comment::MAX_LENGTH . ' characters.',
+                $content
+            );
+            return;
+        }
+
+        Comment::create($userId, $imageId, $content);
+        header('Location: /image?id=' . rawurlencode((string) $imageId), true, 303);
+    }
+
     private function renderPageNotFound(): void
     {
         http_response_code(404);
@@ -117,6 +170,31 @@ class GalleryController
             'title' => 'Photo not found',
             'image' => null,
             'comments' => [],
+        ]);
+    }
+
+    private function renderCommentError(array $image, int $imageId, string $error, string $draft): void
+    {
+        http_response_code(422);
+        $this->renderPhoto($image, $imageId, $error, $draft);
+    }
+
+    private function renderPhoto(
+        array $image,
+        int $imageId,
+        ?string $commentError = null,
+        string $commentDraft = ''
+    ): void {
+        $userId = $this->currentUserId();
+        View::render('image', [
+            'title' => 'Photo',
+            'image' => $image,
+            'comments' => Comment::findForImage($imageId),
+            'isLoggedIn' => $userId !== null,
+            'liked' => $userId !== null && Like::exists($userId, $imageId),
+            'commentError' => $commentError,
+            'commentDraft' => $commentDraft,
+            'commentMaxLength' => Comment::MAX_LENGTH,
         ]);
     }
 

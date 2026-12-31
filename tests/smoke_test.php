@@ -359,6 +359,79 @@ test('likes require login and CSRF and are unique per user and photo', static fu
     }
 });
 
+test('comments validate text and are saved with the session author', static function () use ($baseUrl): void {
+    $suffix = bin2hex(random_bytes(6));
+    $ownerId = User::create(
+        'comment-owner-' . $suffix . '@example.com',
+        'comment_owner_' . $suffix,
+        password_hash('GalleryTestPassword1', PASSWORD_DEFAULT),
+        'comment-owner-verification-' . $suffix
+    );
+    $imageId = Image::create($ownerId, 'comment-photo-' . $suffix . '.png');
+    $cookies = [];
+    $username = 'commenter_' . $suffix;
+    $token = smokeLogin($username, $cookies);
+    $commenterId = (int) User::findByUsername($username)['id'];
+
+    try {
+        $loggedOutCookies = [];
+        $loggedOut = smokeRequest('POST', $baseUrl . '/comment', [
+            'image_id' => $imageId,
+            'content' => 'A comment',
+        ], $loggedOutCookies);
+        assertSame(302, $loggedOut['status']);
+        assertSame('/login', smokeHeaderValue($loggedOut['headers'], 'Location'));
+
+        $invalidCsrf = smokeRequest('POST', $baseUrl . '/comment', [
+            'image_id' => $imageId,
+            'content' => 'A comment',
+            'csrf_token' => 'invalid',
+        ], $cookies);
+        assertSame(403, $invalidCsrf['status']);
+
+        $blank = smokeRequest('POST', $baseUrl . '/comment', [
+            'image_id' => $imageId,
+            'content' => " \t\n",
+            'csrf_token' => $token,
+        ], $cookies);
+        assertSame(422, $blank['status']);
+        assertTrue(str_contains($blank['body'], 'Enter a comment.'));
+        assertSame([], Comment::findForImage($imageId));
+
+        $tooLong = smokeRequest('POST', $baseUrl . '/comment', [
+            'image_id' => $imageId,
+            'content' => str_repeat('x', Comment::MAX_LENGTH + 1),
+            'csrf_token' => $token,
+        ], $cookies);
+        assertSame(422, $tooLong['status']);
+        assertTrue(str_contains($tooLong['body'], 'no longer than ' . Comment::MAX_LENGTH . ' characters.'));
+        assertSame([], Comment::findForImage($imageId));
+
+        $saved = smokeRequest('POST', $baseUrl . '/comment', [
+            'image_id' => $imageId,
+            'content' => 'Nice <script>alert("x")</script>',
+            'csrf_token' => $token,
+            'user_id' => $ownerId,
+        ], $cookies);
+        assertSame(303, $saved['status']);
+        assertSame('/image?id=' . $imageId, smokeHeaderValue($saved['headers'], 'Location'));
+
+        $comments = Comment::findForImage($imageId);
+        assertSame(1, count($comments));
+        assertSame($username, $comments[0]['username']);
+        $photo = smokeRequest('GET', $baseUrl . '/image?id=' . $imageId, [], $cookies);
+        assertTrue(str_contains($photo['body'], 'Nice &lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;'));
+        assertTrue(!str_contains($photo['body'], '<script>'));
+    } finally {
+        $stmt = Database::get()->prepare('DELETE FROM images WHERE id = :id');
+        $stmt->execute(['id' => $imageId]);
+        foreach ([$ownerId, $commenterId] as $userId) {
+            $stmt = Database::get()->prepare('DELETE FROM users WHERE id = :id');
+            $stmt->execute(['id' => $userId]);
+        }
+    }
+});
+
 test('GET /profile redirects logged-out visitors to login', static function () use ($baseUrl): void {
     $response = smokeRequest('GET', $baseUrl . '/profile');
     $location = smokeHeaderValue($response['headers'], 'Location');
